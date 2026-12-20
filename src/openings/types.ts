@@ -55,6 +55,39 @@ export interface Line {
    * what you get, or how you meet it. Required for lines listed there.
    */
   summary?: string;
+  /**
+   * How often you'll meet this line at club level (beginner to ~1500). Used to order the
+   * opponent's choices, most common first. Optional; mainly for openings you play as Black,
+   * where White chooses the variation.
+   */
+  often?: 'very common' | 'common' | 'sometimes' | 'rare';
+  /**
+   * For the main line of an opening you play as Black: the half-move (counted from 1) that
+   * defines it as one of White's choices, e.g. 5 for 3.Nc3. Its card shows that move.
+   */
+  choicePly?: number;
+}
+
+/**
+ * A pawn structure: the skeleton of a position, shown with the pawns only. Each of White's
+ * choices in a Black opening (and some in White openings) leaves its own structure, and the
+ * structure tells both sides the plan.
+ */
+export interface Structure {
+  id: string;
+  /** e.g. "The Advance: White's d4–e5 chain" */
+  name: string;
+  /** The position pictured: after `ply` half-moves of `line` (default: the end of the line). Only the pawns are drawn. */
+  at: { line: string; ply?: number };
+  /** How you get there, e.g. "1.e4 c6 2.d4 d5 3.e5: the Advance Variation". */
+  howYouGetThere: string;
+  /** Your plan in this structure, 2–3 sentences. */
+  yourPlan: string;
+  /** The opponent's plan, 2–3 sentences. */
+  theirPlan: string;
+  /** Arrows and circles on the picture, like Mark: "c7c5" arrow (your pawn break), "e5" circle, ":red" for their plan. */
+  marks?: string[];
+  ideas?: string[];
 }
 
 /** A group of opponent mistakes with the same idea behind them, e.g. "The weak f7 square". */
@@ -133,6 +166,15 @@ export interface Opening {
   keyPositions: KeyPosition[];
   /** Real games that show the opening's plans. */
   modelGames: ModelGame[];
+  /** The pawn structures of the opening (one per main choice of the opponent), for the Structures page. */
+  structures?: Structure[];
+  /**
+   * A short course rather than a full opening (e.g. "Black against anything else"): only the
+   * Overview and Learn sections, and the checker doesn't require traps, key positions or games.
+   */
+  light?: boolean;
+  /** For a light course: the first moves it covers, e.g. ['1.d4', '1.c4', '1.Nf3']. */
+  covers?: string[];
 }
 
 export interface Idea {

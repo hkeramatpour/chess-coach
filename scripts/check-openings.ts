@@ -74,8 +74,29 @@ function checkStructure(op: Opening) {
   });
 }
 
+/** The pawn-structure pictures: a real position, valid marks and ideas, and words for both plans. */
+function checkStructures(op: Opening) {
+  const byId = new Map(op.lines.map((l) => [l.id, l]));
+  for (const st of op.structures ?? []) {
+    const at = `${op.id}/structures/${st.id}`;
+    const l = byId.get(st.at.line);
+    if (!l) errors.push(`${at}: no line "${st.at.line}"`);
+    else if (st.at.ply !== undefined && (st.at.ply < 1 || st.at.ply > resolve(op, l.id).length)) errors.push(`${at}: ply ${st.at.ply} is outside "${l.id}"`);
+    if (!st.name?.trim() || !st.howYouGetThere?.trim() || !st.yourPlan?.trim() || !st.theirPlan?.trim()) errors.push(`${at}: needs a name, howYouGetThere, yourPlan and theirPlan`);
+    for (const id of st.ideas ?? []) if (!IDEA_BY_ID[id]) errors.push(`${at}: unknown idea "${id}"`);
+    for (const m of st.marks ?? []) if (!MARK.test(m)) errors.push(`${at}: bad mark "${m}"`);
+  }
+}
+
 /** "Mistakes to exploit" and "Other defences": every opening needs both. */
 function checkSections(op: Opening) {
+  checkStructures(op);
+  if (op.light) {
+    // A short course: lines, an overview and a cheat sheet are enough.
+    const cs = op.cheatSheet ?? [];
+    if (cs.length < 3 || cs.length > 6) errors.push(`${op.id}: the cheat sheet needs 3–6 points (has ${cs.length})`);
+    return;
+  }
   const byId = new Map(op.lines.map((l) => [l.id, l]));
   const listed = (id: string, where: string) => {
     const l = byId.get(id);
