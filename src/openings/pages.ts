@@ -117,6 +117,7 @@ function frame(op: Opening, section: string, sub: string, content: string, cards
           <a class="back" href="#/openings">← Openings</a>
           <h1>${esc(op.name)}</h1>
           <span class="tag side-${op.side}">You play ${sideName(op.side)}</span>
+          ${section !== 'overview' ? `<button id="ovp-open" class="chip ovp-open" title="The opening's plans, without leaving this page (key: O)">📋 Overview</button>` : ''}
         </div>
         <nav class="op-sections">${SECTIONS.map(
           (s) => `<a href="#/o/${op.id}${s.route ? '/' + s.route : ''}" class="${s.id === section ? 'on' : ''}">${s.title}${sectionProgress(op, steps, s.id)}</a>`,
@@ -131,8 +132,10 @@ function frame(op: Opening, section: string, sub: string, content: string, cards
         }
         <div id="op-content" class="${cards ? 'sections' : ''}">${content}</div>
       </div>
+      ${section !== 'overview' ? panelHtml(op) : ''}
     </div>`);
   const el = document.getElementById('op-content')!;
+  bindPanel();
   if (cards) bindCards(op, el, section === 'learn' ? `learn/${sub}` : section === 'traps' ? `traps${sub === 'avoid' ? '/avoid' : ''}` : section);
   return el;
 }
@@ -233,15 +236,78 @@ export function openingSummary(op: Opening) {
   return { op, steps, next: nextStep(steps), cont: continueOf(op) };
 }
 
+function cheatHtml(op: Opening) {
+  return `<section class="card ov-cheat">
+      <h2>Remember</h2>
+      ${op.cheatSheet.length ? `<ol>${op.cheatSheet.map((c) => `<li>${esc(c)}</li>`).join('')}</ol>` : '<p class="muted">Coming soon.</p>'}
+    </section>`;
+}
+
+function shortHtml(op: Opening) {
+  return `<section class="card ov-card">
+      <h2>The opening in short</h2>
+      <p class="lead">${esc(op.tagline)}</p>
+      <dl>
+        <dt>Pawn structure</dt><dd>${esc(op.card.structure)}</dd>
+        <dt>Your plan</dt><dd>${esc(op.card.yourPlan)}</dd>
+        <dt>Their plan</dt><dd>${esc(op.card.theirPlan)}</dd>
+        <dt>Strong when</dt><dd>${esc(op.card.strongWhen)}</dd>
+        <dt>Not so strong when</dt><dd>${esc(op.card.weakWhen)}</dd>
+      </dl>
+    </section>`;
+}
+
+// ---------------------------------------------------------------- the Overview panel
+// "📋 Overview" on every page of an opening opens the plans over the page, so you can
+// look them up in the middle of a line or in Explore and come back to the same spot.
+
+function panelHtml(op: Opening) {
+  return `<div id="ovp" class="ovp" hidden>
+      <div class="ovp-back" data-close></div>
+      <aside class="ovp-panel" role="dialog" aria-modal="false" aria-label="${esc(op.name)}: overview">
+        <div class="ovp-head">
+          <b>${esc(op.name)}: overview</b>
+          <button class="ovp-x" data-close aria-label="Close">✕</button>
+        </div>
+        <div class="ovp-body">
+          ${cheatHtml(op)}
+          ${shortHtml(op)}
+          <p class="small muted">Close with ✕, Esc or O. <a href="#/o/${op.id}">The full Overview page</a></p>
+        </div>
+      </aside>
+    </div>`;
+}
+
+function panelOpen(open: boolean) {
+  const p = document.getElementById('ovp');
+  if (!p || p.hidden === !open) return;
+  p.hidden = !open;
+  document.getElementById('ovp-open')?.setAttribute('aria-expanded', String(open));
+  if (open) {
+    (p.querySelector('.ovp-body') as HTMLElement).scrollTop = 0;
+    logEvent('overview_panel', { page: location.hash });
+  }
+}
+
+function bindPanel() {
+  document.getElementById('ovp-open')?.addEventListener('click', () => panelOpen(Boolean(document.getElementById('ovp')!.hidden)));
+  document.querySelectorAll('#ovp [data-close]').forEach((b) => b.addEventListener('click', () => panelOpen(false)));
+}
+
+document.addEventListener('keydown', (e) => {
+  const p = document.getElementById('ovp');
+  const t = e.target as HTMLElement;
+  if (!p || e.ctrlKey || e.metaKey || e.altKey || t?.tagName === 'INPUT' || t?.tagName === 'TEXTAREA') return;
+  if (e.key === 'Escape' && !p.hidden) panelOpen(false);
+  else if (e.key === 'o' || e.key === 'O') panelOpen(Boolean(p.hidden));
+});
+
 function renderOverview(op: Opening) {
   const { steps, next, cont } = openingSummary(op);
   const route = (s: PathStep) => `#/o/${op.id}/${s.route}`;
   const content = `
     <div class="ov-grid">
-      <section class="card ov-cheat">
-        <h2>Remember</h2>
-        ${op.cheatSheet.length ? `<ol>${op.cheatSheet.map((c) => `<li>${esc(c)}</li>`).join('')}</ol>` : '<p class="muted">Coming soon.</p>'}
-      </section>
+      ${cheatHtml(op)}
       <section class="card ov-path">
         <h2>Your path</h2>
         ${
@@ -265,17 +331,7 @@ function renderOverview(op: Opening) {
           })
           .join('')}</ol>
       </section>
-      <section class="card ov-card">
-        <h2>The opening in short</h2>
-        <p class="lead">${esc(op.tagline)}</p>
-        <dl>
-          <dt>Pawn structure</dt><dd>${esc(op.card.structure)}</dd>
-          <dt>Your plan</dt><dd>${esc(op.card.yourPlan)}</dd>
-          <dt>Their plan</dt><dd>${esc(op.card.theirPlan)}</dd>
-          <dt>Strong when</dt><dd>${esc(op.card.strongWhen)}</dd>
-          <dt>Not so strong when</dt><dd>${esc(op.card.weakWhen)}</dd>
-        </dl>
-      </section>
+      ${shortHtml(op)}
     </div>`;
   frame(op, 'overview', '', content);
 }
