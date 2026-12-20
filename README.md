@@ -18,7 +18,7 @@ Lines open on one shared study board, with a move tree beside it that shows the 
 
 ## Opening lessons
 
-Lessons live in `src/openings/` (`types.ts` describes the format, `italian.ts` is the first one, `ideas.ts` the ideas library). They are written by hand and checked with Stockfish before they ship:
+Lessons live in `src/openings/` (`types.ts` describes the format, `ideas.ts` is the ideas library). There are two openings so far, both for White: the **Italian Game** (`italian.ts` and `italian-*.ts`) and the **Queen's Gambit** (`queens-gambit.ts` and `qg-*.ts`: the Exchange Variation and the minority attack, Black's other defences after 1.d4, traps, key positions and three master games). Each opening is split over a few files: the main line, groups of defences, extras (traps to avoid, cheat sheet, key positions) and the master games. They are written by hand and checked with Stockfish before they ship:
 
 ```bash
 npm run check-openings                      # structure: legal moves, branch points, idea ids, arrows

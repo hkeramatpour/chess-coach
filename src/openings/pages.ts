@@ -162,7 +162,6 @@ function miniPath(steps: PathStep[]): string {
 }
 
 const COMING: { name: string; side: 'white' | 'black'; tagline: string }[] = [
-  { name: "Queen's Gambit", side: 'white', tagline: 'Offer a pawn to win the centre with 1.d4 and 2.c4.' },
   { name: '1...e5 against 1.e4', side: 'black', tagline: 'Meet the Italian, Two Knights, Scotch and Ruy Lopez with solid, classical moves.' },
   { name: 'Caro-Kann', side: 'black', tagline: 'A rock-solid answer to 1.e4: ...c6 and ...d5.' },
   { name: "Queen's Gambit Declined", side: 'black', tagline: 'The classical answer to 1.d4: hold the centre with ...d5 and ...e6.' },

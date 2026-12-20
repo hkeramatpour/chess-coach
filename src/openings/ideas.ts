@@ -218,6 +218,56 @@ The bishop is safe and also protects your castled king. The price: the squares a
 
 Openings like the Pirc, Modern, King's Indian and Dragon are built around it. Against a fianchetto, a common plan is Be3 and Qd2, aiming to trade the bishop with Bh6.`,
   },
+  {
+    id: 'gambit',
+    title: 'Gambits: a pawn for time or the centre',
+    short: 'A gambit gives a pawn to gain something bigger: development, the centre, or open lines.',
+    body: `A gambit offers a pawn early to get something else in return: faster development, a bigger centre, or open lines towards the enemy king. The King's Gambit and the Danish give a pawn for a quick attack.
+
+The Queen's Gambit is a gambit only in name. After 1.d4 d5 2.c4 dxc4, White plays e3 (or e4) and Bxc4 and gets the pawn back, because Black can't hold it without ruining the queenside. Meanwhile Black has given up the centre: White's pawns take d4 and e4.
+
+So the real question with 2.c4 is not "will I lose a pawn?" but "will Black give up the centre to take it?" The c4-pawn attacks d5, Black's only foothold in the middle.`,
+  },
+  {
+    id: 'carlsbad',
+    title: 'The Carlsbad structure',
+    short: 'White pawns a2 b2 d4 e3 against Black\'s a7 b7 c6 d5: the classic Queen\'s Gambit Exchange structure.',
+    body: `After cxd5 exd5 in the Queen's Gambit Declined, the pawns usually settle like this: White has a2, b2, d4, e3 and the kingside pawns; Black has a7, b7, c6, d5 and the kingside pawns. It's named after the Carlsbad tournament of 1923, where it came up again and again.
+
+The structure tells both sides what to do. White has two queenside pawns against Black's three, and the half-open c-file: the plan is the minority attack (b4–b5) to leave Black with a weak pawn. Black has a strong outpost on e4 and more space on the kingside: Black's plan is ...Ne4, ...f5 or a kingside attack with pieces.
+
+White has a second plan too: Nge2, f3 and e4, using the centre pawns instead (Botvinnik's favourite). Knowing the structure is worth more than knowing the moves: the plans stay the same even when the move order changes.`,
+  },
+  {
+    id: 'minority-attack',
+    title: 'The minority attack',
+    short: 'Two pawns attack three: b4–b5 forces Black to accept a weak pawn on c6 or d5.',
+    body: `In the Carlsbad structure White has two queenside pawns (a, b) against Black's three (a, b, c). Attacking with the smaller group sounds odd, but it works: White pushes b4 and b5 (often with a4 first), and when b5 hits c6, Black must choose.
+
+If Black takes (...cxb5), the d5-pawn is left isolated and weak. If Black lets White take (bxc6 bxc6), Black is left with a backward pawn on c6 on the half-open c-file, where your rooks and queen can attack it. Either way you get a fixed target to play against for the rest of the game.
+
+Prepare it calmly: Rb1 (or Rab1) behind the b-pawn, Qc2 and the bishops ready. Keep the pawn structure in mind more than the moves: the minority attack is a slow plan, and the target it creates stays weak until the endgame.`,
+  },
+  {
+    id: 'bad-bishop',
+    title: 'Good and bad bishops',
+    short: 'A bishop blocked by its own pawns on its colour is "bad"; one with open diagonals is "good".',
+    body: `A bishop moves on one colour only. If your own pawns stand on that colour, they block it: the bishop is "bad". If your pawns are on the other colour, the bishop's diagonals are open: it's "good".
+
+In the Queen's Gambit Declined, Black's pawns on d5 and e6 stand on light squares, so Black's light-squared c8-bishop is stuck behind them. That is Black's main problem in the opening, and many Black plans (...b6 and ...Bb7, ...Bf5 in the Exchange Variation, ...dxc4 and ...e5) are about freeing it.
+
+For you, this means: when you can stop the bad bishop from getting out (Qc2 and Bd3 against ...Bf5, for example), do it. And trades help the side with the bad bishop least when the bad bishop stays on the board.`,
+  },
+  {
+    id: 'half-open-file',
+    title: 'Half-open files',
+    short: 'A file with only enemy pawns on it: put your rook or queen there to attack them.',
+    body: `A file is open when no pawns stand on it, and half-open when only your opponent's pawn is there. A rook on a half-open file presses against that pawn all the way down the board.
+
+In the Queen's Gambit Exchange, after cxd5 exd5 White has the half-open c-file (only Black's c6 or c7 pawn is on it) and Black has the half-open e-file (only your e3-pawn). So your rooks belong on c1 and b1, and Black's rook on e8.
+
+A good habit: after a pawn trade, look which files opened or half-opened for each side. That tells you where the rooks go.`,
+  },
 ];
 
 export const IDEA_BY_ID: Record<string, Idea> = Object.fromEntries(IDEAS.map((i) => [i.id, i]));

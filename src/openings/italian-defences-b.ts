@@ -74,7 +74,8 @@ export const defencesB: Line[] = [
           },
           {
             san: 'Qe5+',
-            text: 'A check that achieves nothing: Be2 or Nge2 blocks it, and your next move (Nf3 or d4) hits the queen again, so Black keeps losing time.',
+            alsoGood: true,
+            text: 'Playable, but slow: Be2 or Nge2 blocks the check, and your next move (Nf3 or d4) hits the queen again, so Black keeps losing time.',
           },
         ],
       },
