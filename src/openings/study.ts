@@ -8,7 +8,7 @@ import type { Engine } from '../engine.ts';
 import { showEval } from './evalchip.ts';
 import type { Shape } from '../fastmove.ts';
 import { logEvent } from '../log.ts';
-import { lineById, moveNumber, resolve, sideOf, type Step } from './model.ts';
+import { annot, lineById, moveNumber, resolve, sideOf, type Step } from './model.ts';
 import { progressOf, saveProgress } from './store.ts';
 import { renderTree, resetTree } from './tree.ts';
 import type { ModelGame, Opening } from './types.ts';
@@ -241,7 +241,7 @@ function drawGameMoves() {
     .map((x, i) => {
       const num = i % 2 === 0 ? `<span class="gnum">${moveNumber(i)}</span>` : '';
       const cls = i === s.ply - 1 ? 'cur' : i < s.ply ? 'past' : 'ahead';
-      return `${num}<button class="gmove ${cls} ${x.note.mistake ? 'miss' : ''}" data-ply="${i + 1}">${hide(i) ? '?' : esc(x.san) + (x.note.mistake ? '?' : '')}</button>`;
+      return `${num}<button class="gmove ${cls} ${x.note.mistake ? 'miss' : ''}" data-ply="${i + 1}">${hide(i) ? '?' : esc(x.san) + annot(x.note)}</button>`;
     })
     .join('');
   box.querySelectorAll<HTMLButtonElement>('[data-ply]').forEach((b) => b.addEventListener('click', () => goTo(Number(b.dataset.ply))));
@@ -309,7 +309,7 @@ function noteHtml(): string {
     const ideas = ideaChips(x.note.ideas);
     parts.push(`<div class="note ${mine ? 'mine' : 'theirs'} ${x.note.mistake ? 'mistake' : ''}">
       <div class="note-head"><b>${moveNumber(i)}${esc(x.san)}</b><span class="who">${who}</span>${
-        x.note.mistake ? '<span class="tag miss-tag">mistake</span>' : ''
+        x.note.mistake ? '<span class="tag miss-tag">mistake</span>' : x.note.dubious ? '<span class="tag dub-tag">dubious</span>' : ''
       }</div>
       <p>${esc(x.note.why)}</p>
       ${ideas ? `<div class="chips">${ideas}</div>` : ''}

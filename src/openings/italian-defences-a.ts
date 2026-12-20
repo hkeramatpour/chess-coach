@@ -307,7 +307,8 @@ export const defencesA: Line[] = [
         whyNot: [
           {
             san: 'b6',
-            text: 'Prepares ...Ba6 to trade the bad bishop, but it does nothing against your centre: after 4.c3 you keep your space for free.',
+            alsoGood: true,
+            text: 'Playable for Black: it prepares ...Ba6 to trade the bad bishop. But it does nothing against your centre, so after 4.c3 you keep your space without a fight.',
           },
           {
             san: 'f6',

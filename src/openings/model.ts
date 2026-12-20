@@ -3,8 +3,9 @@
 import { Chess } from 'chess.js';
 import type { Line, MoveNote, Opening } from './types.ts';
 import { italian } from './italian.ts';
+import { queensGambit } from './queens-gambit.ts';
 
-export const OPENINGS: Opening[] = [italian];
+export const OPENINGS: Opening[] = [italian, queensGambit];
 
 export interface Step {
   note: MoveNote;
@@ -65,6 +66,11 @@ export function branchesAt(op: Opening, lineId: string, ply: number): Line[] {
     if (!prev || (l.from?.ply ?? 0) < (prev.from?.ply ?? 0)) byMove.set(s[ply], l);
   }
   return [...byMove.values()];
+}
+
+/** The annotation shown after a move: "?" for a mistake, "?!" for a dubious move. */
+export function annot(note: MoveNote): string {
+  return note.mistake ? '?' : note.dubious ? '?!' : '';
 }
 
 /** "3." or "3..." for a move at this half-move index (0-based). */

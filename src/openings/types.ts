@@ -32,6 +32,11 @@ export interface MoveNote {
   marks?: Mark[];
   /** A deliberate mistake (trap lines, common errors). Shown as a mistake, and the checker expects it to lose. */
   mistake?: boolean;
+  /**
+   * A dubious move ("?!"): worse than the best move but not a blunder, e.g. the move that
+   * walks into a trap. The checker expects it to lose roughly 3–15%.
+   */
+  dubious?: boolean;
 }
 
 export interface Line {

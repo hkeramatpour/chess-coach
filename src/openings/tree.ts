@@ -4,7 +4,7 @@
 // Only the branches near the current move are drawn as lanes; branches further away are shown
 // as a small "+n" badge on the trunk, so the tree grows as you step through the line.
 import type { Line, Opening } from './types.ts';
-import { lineById, moveNumber, resolve, sideOf, type Step } from './model.ts';
+import { annot, lineById, moveNumber, resolve, sideOf, type Step } from './model.ts';
 
 export interface TreeNode {
   ply: number; // 1 = White's first move; 0 = the start position
@@ -113,7 +113,7 @@ export function renderTree(el: HTMLElement, o: TreeOptions) {
   const yLane = (i: number) => TOP + (i + 1) * LANE_H;
 
   const hidden = (n: TreeNode) => o.hideAhead !== null && n.ply > o.ply && sideOf(n.ply - 1) === o.hideAhead;
-  const label = (n: TreeNode) => (hidden(n) ? '?' : esc(n.step!.san) + (n.step!.note.mistake ? '?' : ''));
+  const label = (n: TreeNode) => (hidden(n) ? '?' : esc(n.step!.san) + annot(n.step!.note));
   const sideCls = (n: TreeNode) => (sideOf(n.ply - 1) === 'white' ? 'w' : 'b');
 
   const svg: string[] = [];
@@ -231,7 +231,7 @@ function bind(el: HTMLElement, o: TreeOptions, trunk: TreeNode[]) {
       const onTrunk = trunk[ply] === n;
       showTip(
         b,
-        `<div class="t-tip-head"><b>${moveNumber(ply - 1)}${esc(n.step.san)}</b>${n.step.note.mistake ? ' <span class="tag miss-tag">mistake</span>' : ''}</div>
+        `<div class="t-tip-head"><b>${moveNumber(ply - 1)}${esc(n.step.san)}</b>${n.step.note.mistake ? ' <span class="tag miss-tag">mistake</span>' : n.step.note.dubious ? ' <span class="tag dub-tag">dubious</span>' : ''}</div>
          ${onTrunk ? '' : `<div class="small muted">${esc(line.name)}</div>`}
          <p>${esc(firstSentence(n.step.note.why))}</p>
          <div class="small muted">Click to go here</div>`,

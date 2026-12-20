@@ -636,6 +636,10 @@ input {
   background: var(--miss-bg);
   color: var(--miss);
 }
+.tag.dub-tag {
+  background: #fbefd6;
+  color: #8a5a00;
+}
 button.link.back {
   padding-left: 0;
   min-height: 36px;

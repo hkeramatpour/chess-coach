@@ -158,16 +158,23 @@ function checkSections(op: Opening) {
 }
 
 async function checkWithEngine(op: Opening, engine: Engine) {
-  const cache = new Map<string, number>(); // fen -> win% for the side to move
-  const evalFen = async (fen: string): Promise<number> => {
+  const cache = new Map<string, number>(); // depth|fen -> win% for the side to move
+  const evalFen = async (fen: string, depth = DEPTH): Promise<number> => {
     const c = new Chess(fen);
     if (c.isCheckmate()) return 0;
     if (c.isDraw() || c.isStalemate()) return 50;
-    if (!cache.has(fen)) cache.set(fen, winPct((await engine.analyse(fen, { depth: DEPTH })).lines[0].score));
-    return cache.get(fen)!;
+    const key = `${depth}|${fen}`;
+    if (!cache.has(key)) cache.set(key, winPct((await engine.analyse(fen, { depth })).lines[0].score));
+    return cache.get(key)!;
   };
-  // win% the mover gives away with this move, compared with the engine's best
-  const lossOf = async (before: string, after: string) => (await evalFen(before)) - (100 - (await evalFen(after)));
+  // win% the mover gives away with this move, compared with the engine's best.
+  // Near the 5% and 8% lines a shallow search flips from run to run, so borderline
+  // results are searched 4 plies deeper and the deeper answer counts.
+  const lossOf = async (before: string, after: string) => {
+    const loss = (await evalFen(before)) - (100 - (await evalFen(after)));
+    if (loss < 4.5 || loss > 10.5) return loss;
+    return (await evalFen(before, DEPTH + 4)) - (100 - (await evalFen(after, DEPTH + 4)));
+  };
 
   for (const l of op.lines) {
     if (onlyLines && !onlyLines.has(l.id)) continue;
@@ -180,8 +187,15 @@ async function checkWithEngine(op: Opening, engine: Engine) {
       const at = `${op.id}/${l.id} ${moveNumber(i)}${n.san}`;
       const loss = await lossOf(s.fenBefore, s.fenAfter);
       const mine = sideOf(i) === op.side;
-      if (n.mistake && loss < 8) warnings.push(`${at}: marked as a mistake, but it only loses ${loss.toFixed(1)}% (the engine doesn't think it's a mistake)`);
-      if (!n.mistake && loss >= 8) {
+      if (n.mistake && n.dubious) errors.push(`${at}: marked both mistake and dubious`);
+      if (n.dubious) {
+        // "?!": worse than the best move, but not a blunder
+        if (loss < 3) warnings.push(`${at}: marked dubious, but it only loses ${loss.toFixed(1)}%`);
+        if (loss >= 15) warnings.push(`${at}: marked dubious, but it loses ${loss.toFixed(1)}%: mark it as a mistake?`);
+      } else if (n.mistake && loss < 8) warnings.push(`${at}: marked as a mistake, but it only loses ${loss.toFixed(1)}% (the engine doesn't think it's a mistake)`);
+      if (n.dubious) {
+        // checked above
+      } else if (!n.mistake && loss >= 8) {
         (mine ? errors : warnings).push(`${at}: loses ${loss.toFixed(1)}%: ${mine ? 'a recommended move must not' : 'mark it as a mistake?'}`);
       } else if (!n.mistake && mine && loss >= 5) warnings.push(`${at}: loses ${loss.toFixed(1)}%: is it really the move to teach?`);
       for (const alt of n.whyNot ?? []) {
