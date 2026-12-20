@@ -1,6 +1,6 @@
 // Checks opening lessons, so nothing in them is illegal or recommends a bad move.
 //
-//   node --experimental-strip-types scripts/check-openings.ts [openingId] [--engine] [--depth N]
+//   node --experimental-strip-types scripts/check-openings.ts [openingId] [--engine] [--depth N] [--lines id1,id2]
 //
 // Without --engine: structure only (legal moves, branch points, idea ids, marks).
 // With --engine: Stockfish rates every move and every "why not" alternative.
@@ -17,7 +17,10 @@ const args = process.argv.slice(2);
 const useEngine = args.includes('--engine');
 const depthArg = args.indexOf('--depth');
 const DEPTH = depthArg >= 0 ? Number(args[depthArg + 1]) : 14;
-const only = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--depth');
+const linesArg = args.indexOf('--lines');
+/** --lines a,b: check only these lines with the engine, and skip the section checks (for work in progress). */
+const onlyLines = linesArg >= 0 ? new Set(args[linesArg + 1].split(',')) : null;
+const only = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--depth' && args[i - 1] !== '--lines');
 
 const errors: string[] = [];
 const warnings: string[] = [];
@@ -71,6 +74,33 @@ function checkStructure(op: Opening) {
   });
 }
 
+/** "Mistakes to exploit" and "Other defences": every opening needs both. */
+function checkSections(op: Opening) {
+  const byId = new Map(op.lines.map((l) => [l.id, l]));
+  const listed = (id: string, where: string) => {
+    const l = byId.get(id);
+    if (!l) errors.push(`${op.id}/${where}: no line "${id}"`);
+    else if (!l.summary?.trim()) errors.push(`${op.id}/${id}: listed in ${where}, so it needs a "summary"`);
+    return l;
+  };
+  if (!op.mistakes?.length) errors.push(`${op.id}: no "mistakes" (mistakes to exploit)`);
+  if (!op.defences?.length) errors.push(`${op.id}: no "defences" (the opponent's other replies)`);
+  for (const t of op.mistakes ?? []) {
+    if (!t.title?.trim() || !t.text?.trim()) errors.push(`${op.id}/mistakes/${t.id}: needs a title and text`);
+    if (t.idea && !IDEA_BY_ID[t.idea]) errors.push(`${op.id}/mistakes/${t.id}: unknown idea "${t.idea}"`);
+    for (const id of t.lines) {
+      if (!listed(id, `mistakes/${t.id}`)) continue;
+      const theirs = fullNotes(op, id).some((n, i) => n.note.mistake && sideOf(i) !== op.side);
+      if (!theirs) errors.push(`${op.id}/${id}: listed as a mistake to exploit, but no opponent move in it is marked "mistake"`);
+    }
+  }
+  for (const id of op.defences ?? []) {
+    const l = listed(id, 'defences');
+    if (!l?.from) continue;
+    if (sideOf(l.from.ply) === op.side) errors.push(`${op.id}/${id}: listed as a defence, but its first move is yours, not the opponent's`);
+  }
+}
+
 async function checkWithEngine(op: Opening, engine: Engine) {
   const cache = new Map<string, number>(); // fen -> win% for the side to move
   const evalFen = async (fen: string): Promise<number> => {
@@ -84,6 +114,7 @@ async function checkWithEngine(op: Opening, engine: Engine) {
   const lossOf = async (before: string, after: string) => (await evalFen(before)) - (100 - (await evalFen(after)));
 
   for (const l of op.lines) {
+    if (onlyLines && !onlyLines.has(l.id)) continue;
     const steps = resolve(op, l.id);
     const offset = steps.length - l.moves.length;
     for (let j = 0; j < l.moves.length; j++) {
@@ -116,7 +147,10 @@ if (!targets.length) {
   console.error(`No opening "${only}". Known: ${OPENINGS.map((o) => o.id).join(', ')}`);
   process.exit(2);
 }
-for (const op of targets) checkStructure(op);
+for (const op of targets) {
+  checkStructure(op);
+  if (!onlyLines) checkSections(op);
+}
 if (useEngine && !errors.length) {
   const engine = new Engine(nodeTransport());
   await engine.init({ Hash: 64 });

@@ -45,6 +45,23 @@ export interface Line {
   moves: MoveNote[];
   /** What to do from here: the plan once the line ends. */
   plan: string;
+  /**
+   * One sentence for the line's card in "Mistakes to exploit" or "Other defences":
+   * what you get, or how you meet it. Required for lines listed there.
+   */
+  summary?: string;
+}
+
+/** A group of opponent mistakes with the same idea behind them, e.g. "The weak f7 square". */
+export interface MistakeTheme {
+  id: string;
+  title: string;
+  /** Why these mistakes happen and what you get from punishing them (2–3 sentences). */
+  text: string;
+  /** An idea from the library that explains the theme. */
+  idea?: string;
+  /** Lines that show the mistake and its punishment. Each must contain a move marked `mistake`. */
+  lines: string[];
 }
 
 export interface Opening {
@@ -63,6 +80,14 @@ export interface Opening {
   };
   /** lines[0] is the main line. */
   lines: Line[];
+  /** The opponent's common mistakes in this opening, and how to exploit them. */
+  mistakes: MistakeTheme[];
+  /**
+   * The opponent's other replies: everything they can play instead of entering your main
+   * line (as White: Black's other first moves and defences; as Black: White's other tries).
+   * Line ids, in the order the moves come up.
+   */
+  defences: string[];
 }
 
 export interface Idea {

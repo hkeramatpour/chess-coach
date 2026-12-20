@@ -1,5 +1,8 @@
 // The Italian Game, for White. Every line is checked with Stockfish (scripts/check-openings.ts).
 import type { Opening } from './types.ts';
+import { defencesA } from './italian-defences-a.ts';
+import { defencesB } from './italian-defences-b.ts';
+import { defencesC } from './italian-defences-c.ts';
 
 export const italian: Opening = {
   id: 'italian',
@@ -284,6 +287,7 @@ export const italian: Opening = {
         },
       ],
       plan: 'The same plans as the main line: h3, Nbd2–f1–g3, Ba2 if the bishop is attacked, and d3–d4 when everything is ready. Black has a slightly more passive bishop on e7, so take your time.',
+      summary: '3...Nf6 attacks e4. Calmly defend with 4.d3 and play the same plan as the main line.',
     },
     {
       id: 'ng5',
@@ -420,6 +424,7 @@ export const italian: Opening = {
         },
       ],
       plan: 'Bring everything: d4 to open the centre, O-O, Re1. Black\'s king is in the middle while your pieces arrive. Don\'t rush: keep adding attackers until something breaks.',
+      summary: 'Black takes back on d5 with the knight: sacrifice on f7 and hunt the king in the centre.',
     },
     {
       id: 'ng5-ignore',
@@ -452,6 +457,7 @@ export const italian: Opening = {
         },
       ],
       plan: 'You are up at least an exchange and a pawn (the engine says +6). Castle, develop, and if the h8-knight can\'t get out, let Black spend time winning it while you finish development. When you are this far ahead, simple, safe moves win.',
+      summary: 'Black ignores 4.Ng5: 5.Nxf7 forks queen and rook, and you win at least the exchange and a pawn.',
     },
     {
       id: 'ng5-nxe4',
@@ -509,6 +515,7 @@ export const italian: Opening = {
         },
       ],
       plan: 'Material is level, but the engine says you are clearly better (+2.8): that is what breaking f7 gives you. Castle, put a rook on e1, play Qf3+ or Qh5+ when it hits something, and attack the exposed king.',
+      summary: "Black grabs e4: 5.Bxf7+ and 6.d4 leave Black's king stranded on f7.",
     },
 
     // ---------------------------------------------------------------- Traps and other replies
@@ -546,6 +553,7 @@ export const italian: Opening = {
         },
       ],
       plan: 'Play c3 to open lines against d4, Re1 and e5 to gain space, and keep developing. Black\'s opening was a waste of time; punish it with fast development.',
+      summary: '3...Nd4?! moves a developed piece again: take it with 4.Nxd4 (but never 4.Nxe5?) and castle.',
     },
     {
       id: 'blackburne-trap',
@@ -654,6 +662,7 @@ export const italian: Opening = {
         },
       ],
       plan: 'Checkmate. Remember the picture: bishop on f7, knights on e5 and d5. If Black doesn\'t take the queen (6...dxe5 7.Qxh5), you simply win a pawn.',
+      summary: 'Black pins with ...Bg4 and keeps it with ...Bh5?: the queen sacrifice 6.Nxe5! ends in mate if Black takes it.',
     },
     {
       id: 'legal-dxe5',
@@ -745,6 +754,7 @@ export const italian: Opening = {
         },
       ],
       plan: 'Remember the picture: queen and bishop on the same diagonal, f7 broken, and the queen landing on e6 next to the king. It comes up again and again in 1.e4 e5 games.',
+      summary: "Black's bishop leaves c8 early: Qb3 hits b7 and f7, and 5...Bxf3?? walks into Bxf7+ and Qe6#.",
     },
     {
       id: 'qb3-na5',
@@ -825,6 +835,7 @@ export const italian: Opening = {
         },
       ],
       plan: 'The engine gives you a clear plus (+1.6) without any tactics. Develop (Nc3, Be3), keep your bishop on the a2–g8 diagonal as long as it is useful, and open the centre (dxe5 or d5) when your pieces are ready. Black\'s king is the target.',
+      summary: "3...f6? lets your c4-bishop cover g8: Black can't castle short, and you open the centre with d4.",
     },
     {
       id: 'hungarian',
@@ -872,6 +883,7 @@ export const italian: Opening = {
         },
       ],
       plan: 'You have more space and more central control. Plans: f4 and e5 to chase the f6-knight, or Be3, Qe2 and Rad1. Black is solid but cramped: avoid trades, since the cramped side wants them.',
+      summary: '3...Be7 is solid but passive: take the centre at once with 4.d4.',
     },
     {
       id: 'ng4',
@@ -928,6 +940,7 @@ export const italian: Opening = {
         },
       ],
       plan: 'Black has wasted time and you have a big centre. Develop with Nc3 and O-O, and keep pushing Black\'s pieces back. A model of how to punish an early attack.',
+      summary: '5...Ng4?! attacks f2 too early: 6.d4! cuts the c5-bishop off from f2 and gains the centre.',
     },
     {
       id: 'bg4-pin',
@@ -1043,5 +1056,39 @@ export const italian: Opening = {
       ],
       plan: 'You have an isolated queen pawn on d4: no pawn can ever defend it, but it controls e5 and c5 and gives your pieces open lines. Plan: attack with Rfe1, Ne5 and Rac1, and avoid trades. Black wants to blockade d5, trade pieces and win d4 in the endgame. Open the "isolated queen pawn" idea to learn this structure.',
     },
+    ...defencesA,
+    ...defencesB,
+    ...defencesC,
   ],
+  mistakes: [
+    {
+      id: 'f7',
+      title: 'The weak f7 square',
+      idea: 'f7',
+      text: 'Your c4-bishop aims at f7 from move 3, and only Black\'s king defends it. When Black forgets this, you win material with a fork on f7, or take away castling for the rest of the game.',
+      lines: ['ng5-ignore', 'ng5-nxe4', 'fried-liver', 'qb3-mate'],
+    },
+    {
+      id: 'king-pawns',
+      title: 'Pawn moves that open the king',
+      idea: 'castle',
+      text: 'Moving the f-pawn early opens the diagonal from your c4-bishop or your queen to Black\'s king. A king that can\'t castle stays in the centre, and you open lines towards it.',
+      lines: ['f6', 'damiano'],
+    },
+    {
+      id: 'fake-pins',
+      title: 'Fake pins and poisoned pawns',
+      idea: 'pin',
+      text: 'A pin is only real if breaking it costs something, and a free pawn is only free if nothing bad follows. These traps punish a natural-looking capture or pin.',
+      lines: ['legal', 'petrov-trap'],
+    },
+    {
+      id: 'early-raids',
+      title: 'Early raids that waste time',
+      idea: 'tempo',
+      text: 'Moving the same piece twice, or bringing the queen out early, gives you free moves. Answer with development that gains time, and open the centre while you are ahead.',
+      lines: ['blackburne', 'ng4', 'early-queen'],
+    },
+  ],
+  defences: ['sicilian-alapin', 'french-advance', 'caro-advance', 'scandinavian', 'pirc', 'philidor', 'petrov', 'two-knights', 'hungarian'],
 };
