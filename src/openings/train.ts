@@ -115,6 +115,18 @@ let ex: {
   replay: { fen: string; moves: Move[]; i: number } | null;
 } | null = null;
 
+// The engine arrow: the best move for the side to move, before you play. Remembered on this device.
+const HINT_KEY = 'cc.engineArrow';
+let hintOn = localStorage.getItem(HINT_KEY) !== 'off';
+
+function drawHintToggle() {
+  const b = document.getElementById('xhint');
+  if (!b) return;
+  b.textContent = `Engine arrow: ${hintOn ? 'on' : 'off'}`;
+  b.setAttribute('aria-pressed', String(hintOn));
+  b.title = 'Show the engine\'s best move as a green arrow, for whoever is to move';
+}
+
 export function mountExplore(el: HTMLElement, o: ExploreOptions) {
   el.innerHTML = `
     <div class="study explore" id="explore-root">
@@ -128,7 +140,11 @@ export function mountExplore(el: HTMLElement, o: ExploreOptions) {
           <button id="xnext" aria-label="Forward">▶</button>
           <button id="xlast" aria-label="End">▶|</button>
         </div>
-        <div id="evalchip" class="evalchip"></div>
+        <div class="evalrow">
+          <div id="evalchip" class="evalchip"></div>
+          <button id="xhint" class="chip hint-toggle"></button>
+        </div>
+        <div id="xhintline" class="hintline small"></div>
         <div id="xmoves" class="xmoves"></div>
         <div id="xnote"></div>
       </div>
@@ -142,6 +158,12 @@ export function mountExplore(el: HTMLElement, o: ExploreOptions) {
   document.getElementById('xfirst')!.addEventListener('click', nav(() => (ex!.replay ? (ex!.replay.i = 0) : (ex!.at = 0))));
   document.getElementById('xprev')!.addEventListener('click', nav(() => (ex!.replay ? (ex!.replay.i = Math.max(0, ex!.replay.i - 1)) : (ex!.at = Math.max(0, ex!.at - 1)))));
   document.getElementById('xnext')!.addEventListener('click', nav(() => (ex!.replay ? (ex!.replay.i = Math.min(ex!.replay.moves.length, ex!.replay.i + 1)) : (ex!.at = Math.min(ex!.nodes.length - 1, ex!.at + 1)))));
+  document.getElementById('xhint')!.addEventListener('click', () => {
+    hintOn = !hintOn;
+    localStorage.setItem(HINT_KEY, hintOn ? 'on' : 'off');
+    logEvent('explore_hint', { on: hintOn });
+    if (ex) drawExplore();
+  });
   document.getElementById('xlast')!.addEventListener('click', nav(() => (ex!.replay ? (ex!.replay.i = ex!.replay.moves.length) : (ex!.at = ex!.nodes.length - 1))));
   logEvent('explore_open', { opening: o.op.id, fen: o.fen, san: o.san ?? null });
   if (o.san) {
@@ -195,6 +217,8 @@ function drawExplore() {
   const x = ex!;
   const node = x.nodes[x.at];
   const r = x.replay;
+  drawHintToggle();
+  html('xhintline', '');
   if (r) {
     // Replaying the engine's punishment line
     const c = new Chess(r.fen);
@@ -224,7 +248,7 @@ function drawExplore() {
     return;
   }
   const lastMove = node.move ? ([node.move.from, node.move.to] as [Square, Square]) : undefined;
-  void showEval(document.getElementById('evalchip'), node.fen, x.o.engine, x.o.engineReady);
+  const evaluated = showEval(document.getElementById('evalchip'), node.fen, x.o.engine, x.o.engineReady);
   x.board.show(node.fen, { lastMove, orientation: x.o.op.side, interactive: !new Chess(node.fen).isGameOver(), onMove: (m) => void playExplore(m) });
   text('xcount', `${x.at} / ${x.nodes.length - 1}`);
   setDisabled(x.at === 0, x.at === x.nodes.length - 1);
@@ -263,6 +287,13 @@ function drawExplore() {
         ]
       : [],
   );
+  // The engine arrow (not while comparing: the blue arrow already is the engine's move there).
+  if (!hintOn || compare) return;
+  void evaluated.then((res) => {
+    if (ex !== x || x.replay || x.nodes[x.at] !== node || !hintOn || !res?.best) return;
+    x.board.shapes([{ orig: res.best.slice(0, 2), dest: res.best.slice(2, 4), brush: 'green' } as Shape]);
+    html('xhintline', `<span class="key-green">Green arrow</span>: the engine's best move for ${colorName(new Chess(node.fen).turn())}, <b>${esc(sanOf(node.fen, res.best))}</b>.`);
+  });
 }
 
 async function showPunishment() {

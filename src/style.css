@@ -1761,3 +1761,28 @@ ol.punish li.cur {
   background: var(--card);
   color: var(--muted);
 }
+
+/* Explore: the evaluation and the engine-arrow switch on one row */
+.evalrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.evalrow button.chip.hint-toggle {
+  margin: 0;
+  min-height: 30px;
+}
+.hint-toggle[aria-pressed='true'] {
+  background: #e3f1e4;
+  border-color: #9ccc9f;
+  color: #15602a;
+}
+.hintline:empty {
+  display: none;
+}
+.key-green {
+  color: #15781b;
+  font-weight: 700;
+}
