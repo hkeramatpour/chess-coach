@@ -11,6 +11,7 @@ import { IDEAS, IDEA_BY_ID } from './ideas.ts';
 import { OPENINGS, lineById, moveNumber, resolve, sideOf, type Step } from './model.ts';
 import type { Line, Opening } from './types.ts';
 import { renderTree, resetTree } from './tree.ts';
+import { cardStart, drawThumbs, sectionHtml, type SectionKind } from './sections.ts';
 
 export interface OpeningsContext {
   /** Draws the page frame with this body and returns nothing; the body is in the DOM afterwards. */
@@ -47,12 +48,6 @@ function saveProgress(id: string, update: (p: OpeningProgress) => void) {
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const paras = (s: string) => s.split(/\n\s*\n/).map((p) => `<p>${esc(p.trim()).replace(/\n/g, '<br>')}</p>`).join('');
 const sideName = (s: 'white' | 'black') => (s === 'white' ? 'White' : 'Black');
-const KIND_LABEL: Record<Line['kind'], string> = {
-  main: 'Main line',
-  branch: 'Opponent deviates',
-  alternative: 'Another choice for you',
-  trap: 'Trap',
-};
 
 function marksToShapes(marks: string[] = []): Shape[] {
   return marks.map((m) => {
@@ -75,11 +70,13 @@ interface LearnState {
   guessing: boolean; // waiting for the user's move
   feedback: string; // result of the last guess, shown above the note
   altShown: number | null; // index of the open "why not" alternative
+  tab: Tab;
 }
+type Tab = 'lines' | SectionKind;
 let st: LearnState | null = null;
 
 document.addEventListener('keydown', (e) => {
-  if (!active || !st || (e.target as HTMLElement)?.tagName === 'SELECT') return;
+  if (!active || !st || st.tab !== 'lines' || (e.target as HTMLElement)?.tagName === 'SELECT') return;
   if (e.key === 'ArrowRight') step(1);
   else if (e.key === 'ArrowLeft') step(-1);
 });
@@ -95,12 +92,18 @@ export function renderOpenings(c: OpeningsContext) {
   const cards = OPENINGS.map((op) => {
     const studied = Object.keys(prog[op.id]?.studied ?? {}).filter((id) => op.lines.some((l) => l.id === id)).length;
     return `
-      <button class="opening-card" data-open="${op.id}">
-        <span class="opening-name">${esc(op.name)}</span>
-        <span class="tag side-${op.side}">You play ${sideName(op.side)}</span>
-        <span class="muted small">${esc(op.tagline)}</span>
-        <span class="small">${studied} of ${op.lines.length} lines studied</span>
-      </button>`;
+      <div class="opening-card">
+        <button class="opening-main" data-open="${op.id}">
+          <span class="opening-name">${esc(op.name)}</span>
+          <span class="tag side-${op.side}">You play ${sideName(op.side)}</span>
+          <span class="muted small">${esc(op.tagline)}</span>
+          <span class="small">${studied} of ${op.lines.length} lines studied</span>
+        </button>
+        <div class="opening-links">
+          <button class="chip" data-open="${op.id}" data-tab="mistakes">⚡ Mistakes to exploit · ${op.mistakes.reduce((n, t) => n + t.lines.length, 0)}</button>
+          <button class="chip" data-open="${op.id}" data-tab="defences">🛡 Other defences · ${op.defences.length}</button>
+        </div>
+      </div>`;
   }).join('');
   ctx.shell(`
     <section class="hero">
@@ -111,7 +114,7 @@ export function renderOpenings(c: OpeningsContext) {
     <div class="opening-list">${cards}</div>
     <button class="big" id="ideas">Ideas library · ${IDEAS.length} ideas</button>`);
   document.querySelectorAll<HTMLButtonElement>('[data-open]').forEach((b) =>
-    b.addEventListener('click', () => openOpening(OPENINGS.find((o) => o.id === b.dataset.open)!)),
+    b.addEventListener('click', () => openOpening(OPENINGS.find((o) => o.id === b.dataset.open)!, (b.dataset.tab as Tab) ?? 'lines')),
   );
   document.getElementById('ideas')!.addEventListener('click', renderIdeasPage);
 }
@@ -133,7 +136,22 @@ function renderIdeasPage() {
 
 // ---------------------------------------------------------------- Learn
 
-function openOpening(op: Opening) {
+/** The line picker, grouped the same way as the sections. */
+function lineOptions(op: Opening): string {
+  const inMistakes = new Set(op.mistakes.flatMap((t) => t.lines));
+  const inDefences = new Set(op.defences);
+  const opt = (l: Line) => `<option value="${l.id}">${esc(l.name)}</option>`;
+  const group = (label: string, ls: Line[]) => (ls.length ? `<optgroup label="${esc(label)}">${ls.map(opt).join('')}</optgroup>` : '');
+  const rest = op.lines.filter((l) => !inMistakes.has(l.id) && !inDefences.has(l.id));
+  return (
+    group('Main line and branches', rest.filter((l) => l.kind !== 'trap')) +
+    group('Mistakes to exploit', op.lines.filter((l) => inMistakes.has(l.id))) +
+    group('Other defences', op.lines.filter((l) => inDefences.has(l.id))) +
+    group('More traps', rest.filter((l) => l.kind === 'trap'))
+  );
+}
+
+function openOpening(op: Opening, tab: Tab = 'lines') {
   const last = progress()[op.id]?.last;
   const lineId = last && op.lines.some((l) => l.id === last.line) ? last.line : op.lines[0].id;
   logEvent('opening_open', { opening: op.id, line: lineId });
@@ -142,10 +160,14 @@ function openOpening(op: Opening) {
       <div class="learn-head">
         <button class="link back" id="back">← Openings</button>
         <h1>${esc(op.name)} <span class="tag side-${op.side}">You play ${sideName(op.side)}</span></h1>
-        <select id="line" aria-label="Line">${op.lines
-          .map((l) => `<option value="${l.id}">${l.kind === 'main' ? '' : KIND_LABEL[l.kind] + ': '}${esc(l.name)}</option>`)
-          .join('')}</select>
+        <select id="line" aria-label="Line">${lineOptions(op)}</select>
+        <div class="op-tabs" role="tablist">
+          <button role="tab" data-tab="lines">Lines</button>
+          <button role="tab" data-tab="mistakes">Mistakes to exploit</button>
+          <button role="tab" data-tab="defences">Other defences</button>
+        </div>
       </div>
+      <div id="sections" class="sections"></div>
       <div class="board-wrap"><div id="board" class="board"></div></div>
       <div class="learn-side">
         <div class="controls">
@@ -173,6 +195,7 @@ function openOpening(op: Opening) {
     guessing: false,
     feedback: '',
     altShown: null,
+    tab: 'lines',
   };
   active = true;
   st.ply = Math.min(last?.line === lineId ? last.ply : 0, st.steps.length);
@@ -190,7 +213,40 @@ function openOpening(op: Opening) {
     logEvent('opening_guess_mode', { opening: op.id, on: st!.guess });
     draw();
   });
+  document.querySelectorAll<HTMLButtonElement>('.op-tabs [data-tab]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab as Tab)));
   draw(true);
+  showTab(tab);
+}
+
+/** Switch between the Learn board and the two overview sections. */
+function showTab(tab: Tab) {
+  const s = st!;
+  s.tab = tab;
+  document.querySelector('.learn')!.classList.toggle('show-sections', tab !== 'lines');
+  document.querySelectorAll<HTMLButtonElement>('.op-tabs [data-tab]').forEach((b) => {
+    b.classList.toggle('on', b.dataset.tab === tab);
+    b.setAttribute('aria-selected', String(b.dataset.tab === tab));
+  });
+  (document.getElementById('line') as HTMLSelectElement).hidden = tab !== 'lines';
+  const box = document.getElementById('sections')!;
+  if (tab === 'lines') {
+    box.innerHTML = '';
+    s.board.api.redrawAll();
+    return;
+  }
+  logEvent('opening_section', { opening: s.op.id, section: tab });
+  box.innerHTML = sectionHtml(s.op, tab, progress()[s.op.id]?.studied ?? {});
+  drawThumbs(box, s.op.side);
+  box.querySelectorAll<HTMLButtonElement>('[data-card]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const id = b.dataset.card!;
+      logEvent('opening_card', { opening: s.op.id, section: tab, line: id });
+      showTab('lines');
+      switchLine(id, cardStart(s.op, id));
+      window.scrollTo(0, 0);
+    }),
+  );
+  box.querySelectorAll<HTMLButtonElement>('[data-idea]').forEach((b) => b.addEventListener('click', () => showIdea(b.dataset.idea!)));
 }
 
 function switchLine(lineId: string, ply: number) {

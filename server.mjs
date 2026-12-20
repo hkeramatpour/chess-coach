@@ -10,7 +10,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { extname, join, normalize, resolve } from 'node:path';
 import { networkInterfaces } from 'node:os';
 
-const ROOT = resolve(import.meta.dirname, 'dist');
+const ROOT = process.env.DIST_DIR ? resolve(process.env.DIST_DIR) : resolve(import.meta.dirname, 'dist');
 const DATA = resolve(process.env.DATA_DIR ?? join(import.meta.dirname, 'data'));
 const PORT = Number(process.env.PORT ?? 8080);
 mkdirSync(DATA, { recursive: true });
