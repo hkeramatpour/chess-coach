@@ -9,6 +9,8 @@ import { IDEAS } from './ideas.ts';
 import { OPENINGS, lineById } from './model.ts';
 import { cardStart, coreLines, defencesHtml, drawThumbs, gamesHtml, nextStep, pathOf, themesHtml, type PathStep } from './sections.ts';
 import { allProgress, progressOf, saveProgress } from './store.ts';
+import { loadCoach } from '../coach/data.ts';
+import { closeNoteEditor, newAnswers, notesWhere, openNoteEditor, renderNotes } from '../coach/notes.ts';
 import { mountStudy, unmountStudy, type StudySource } from './study.ts';
 import { mountExplore, mountQuiz, unmountExplore, unmountQuiz } from './train.ts';
 import type { Line, Opening } from './types.ts';
@@ -33,6 +35,8 @@ function replaceRoute(path: string) {
 }
 
 export function leaveOpenings() {
+  noteOp = null;
+  closeNoteEditor();
   unmountStudy();
   unmountQuiz();
   unmountExplore();
@@ -65,6 +69,7 @@ export function routeOpenings(c: OpeningsContext, parts: string[], q: URLSearchP
     return frame(op, 'traps', sub || 'punish', themesHtml(op, sub === 'avoid' ? op.trapsToAvoid : op.mistakes, sub === 'avoid' ? 'avoid' : 'punish', progressOf(op.id).studied), true);
   if (section === 'games') return frame(op, 'games', '', gamesHtml(op, progressOf(op.id).games ?? {}), true);
   if (section === 'train') return renderTrain(op, sub || 'positions', q);
+  if (section === 'notes') return renderNotesPage(op);
   return renderOverview(op);
 }
 
@@ -76,6 +81,7 @@ const SECTIONS = [
   { id: 'traps', title: 'Traps', route: 'traps' },
   { id: 'games', title: 'Master games', route: 'games' },
   { id: 'train', title: 'Train', route: 'train' },
+  { id: 'notes', title: 'My notes', route: 'notes' },
 ] as const;
 
 const SUBS: Record<string, { id: string; title: string; route: string }[]> = {
@@ -96,6 +102,11 @@ const SUBS: Record<string, { id: string; title: string; route: string }[]> = {
 
 function sectionProgress(op: Opening, steps: PathStep[], id: string): string {
   const pick = (ids: PathStep['id'][]) => steps.filter((s) => ids.includes(s.id));
+  if (id === 'notes') {
+    const n = notesWhere((x) => x.opening === op.id).length;
+    const fresh = newAnswers((x) => x.opening === op.id);
+    return fresh ? `<span class="op-count new">${fresh} new</span>` : n ? `<span class="op-count">${n}</span>` : '';
+  }
   const parts = id === 'learn' ? pick(['learn', 'defences']) : id === 'traps' ? pick(['traps']) : id === 'games' ? pick(['games']) : id === 'train' ? pick(['train']) : [];
   const total = parts.reduce((n, s) => n + s.total, 0);
   if (!total) return '';
@@ -108,6 +119,7 @@ function sectionProgress(op: Opening, steps: PathStep[], id: string): string {
  * `content`. Returns the content element.
  */
 function frame(op: Opening, section: string, sub: string, content: string, cards = false, crumb = ''): HTMLElement {
+  noteOp = op;
   const steps = pathOf(op, progressOf(op.id));
   const subs = SUBS[section];
   ctx.shell(`
@@ -117,7 +129,10 @@ function frame(op: Opening, section: string, sub: string, content: string, cards
           <a class="back" href="#/openings">← Openings</a>
           <h1>${esc(op.name)}</h1>
           <span class="tag side-${op.side}">You play ${sideName(op.side)}</span>
-          ${section !== 'overview' ? `<button id="ovp-open" class="chip ovp-open" title="The opening's plans, without leaving this page (key: O)">📋 Overview</button>` : ''}
+          <span class="op-quick">
+            ${section !== 'overview' ? `<button id="ovp-open" class="chip ovp-open" title="The opening's plans, without leaving this page (key: O)">📋 Overview</button>` : ''}
+            <button id="note-open" class="chip note-open" title="Write down what you understand here (key: N)">✎ Note</button>
+          </span>
         </div>
         <nav class="op-sections">${SECTIONS.map(
           (s) => `<a href="#/o/${op.id}${s.route ? '/' + s.route : ''}" class="${s.id === section ? 'on' : ''}">${s.title}${sectionProgress(op, steps, s.id)}</a>`,
@@ -135,7 +150,7 @@ function frame(op: Opening, section: string, sub: string, content: string, cards
       ${section !== 'overview' ? panelHtml(op) : ''}
     </div>`);
   const el = document.getElementById('op-content')!;
-  bindPanel();
+  bindPanel(op);
   if (cards) bindCards(op, el, section === 'learn' ? `learn/${sub}` : section === 'traps' ? `traps${sub === 'avoid' ? '/avoid' : ''}` : section);
   return el;
 }
@@ -289,7 +304,8 @@ function panelOpen(open: boolean) {
   }
 }
 
-function bindPanel() {
+function bindPanel(op: Opening) {
+  document.getElementById('note-open')?.addEventListener('click', () => openNote(op));
   document.getElementById('ovp-open')?.addEventListener('click', () => panelOpen(Boolean(document.getElementById('ovp')!.hidden)));
   document.querySelectorAll('#ovp [data-close]').forEach((b) => b.addEventListener('click', () => panelOpen(false)));
 }
@@ -300,7 +316,44 @@ document.addEventListener('keydown', (e) => {
   if (!p || e.ctrlKey || e.metaKey || e.altKey || t?.tagName === 'INPUT' || t?.tagName === 'TEXTAREA') return;
   if (e.key === 'Escape' && !p.hidden) panelOpen(false);
   else if (e.key === 'o' || e.key === 'O') panelOpen(Boolean(p.hidden));
+  else if ((e.key === 'n' || e.key === 'N') && noteOp && !document.getElementById('note-editor')) {
+    e.preventDefault();
+    openNote(noteOp);
+  }
 });
+
+let noteOp: Opening | null = null;
+function openNote(op: Opening) {
+  panelOpen(false);
+  openNoteEditor({ opening: op.id, name: `the ${op.name}` }, undefined, () => {
+    if (location.hash.endsWith(`/o/${op.id}/notes`)) renderNotesPage(op);
+    else refreshNotesCount(op);
+  });
+}
+
+function refreshNotesCount(op: Opening) {
+  const a = document.querySelector<HTMLElement>(`.op-sections a[href="#/o/${op.id}/notes"]`);
+  if (a) a.innerHTML = `My notes${sectionProgress(op, [], 'notes')}`;
+}
+
+// ---------------------------------------------------------------- My notes
+
+function renderNotesPage(op: Opening) {
+  const el = frame(
+    op,
+    'notes',
+    '',
+    `<p class="muted notes-intro">Your notes on the ${esc(op.name)}: what you understood, in your own words. Write one with <b>✎ Note</b> on any page (it keeps the position and your arrows). Claude reviews them when you come back to the chat and answers here.</p>
+     <div id="notes-root"></div>`,
+  );
+  renderNotes(
+    el.querySelector('#notes-root')!,
+    { opening: op.id, name: `the ${op.name}` },
+    (n) => n.opening === op.id,
+    `<div class="card"><p>No notes yet.</p><p class="small muted">Open a line, stop at a position you want to understand, draw your arrows, and press <b>✎ Note</b>.</p></div>`,
+  );
+  void loadCoach().then(() => refreshNotesCount(op));
+}
 
 function renderOverview(op: Opening) {
   const { steps, next, cont } = openingSummary(op);

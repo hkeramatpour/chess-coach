@@ -88,6 +88,11 @@ export class Board {
     this.api.state.dom.redrawNow();
   }
 
+  /** The arrows and circles you drew yourself (right-click and drag). */
+  drawn(): Shape[] {
+    return this.api.state.drawable.shapes.map((s) => ({ orig: s.orig, dest: s.dest, brush: s.brush ?? 'green' }) as Shape);
+  }
+
   private dests(): Map<Key, Key[]> {
     const map = new Map<Key, Key[]>();
     for (const m of this.chess.moves({ verbose: true })) {

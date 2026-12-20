@@ -18,6 +18,7 @@ import { store, type Attempt } from './store.ts';
 import { logEvent } from './log.ts';
 import { pullState } from './sync.ts';
 import { DESTINATION, evaluatePath, type StageStatus } from './path.ts';
+import { leaveGames, routeGames } from './coach/games.ts';
 import { leaveOpenings, openingSummary, routeOpenings } from './openings/pages.ts';
 import { OPENINGS } from './openings/model.ts';
 import { allProgress } from './openings/store.ts';
@@ -34,7 +35,7 @@ const analyzer = new GameAnalyzer(background);
 analyzer.onProgress = () => updateAnalysisBadge();
 let currentView: View | null = null;
 
-type View = 'today' | 'fast' | 'session' | 'openings' | 'progress' | 'settings';
+type View = 'today' | 'fast' | 'session' | 'openings' | 'games' | 'progress' | 'settings';
 
 // Any unexpected error goes to the log (so we can see it in the chat) and on screen.
 function reportError(message: string, stack?: string) {
@@ -66,6 +67,7 @@ const NAV_ICONS: Record<string, string> = {
   today: '<path d="M4 10.5 12 4l8 6.5V20h-5.5v-6h-5v6H4z"/>',
   fast: '<path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12z"/>',
   openings: '<path d="M3 5.5C6 4 9 4 12 6.5 15 4 18 4 21 5.5v13c-3-1.5-6-1.5-9 1-3-2.5-6-2.5-9-1z"/><path d="M12 6.5v13"/>',
+  games: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 4v16"/><path d="M4 4h8v8H4zM12 12h8v8h-8z" fill="currentColor" stroke="none" opacity=".35"/>',
   progress: '<path d="M3 20h18"/><path d="m4.5 15.5 4.5-4.5 3.5 3 7-7.5"/><path d="M15 6.5h4.5V11"/>',
   settings: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/>',
 };
@@ -81,6 +83,7 @@ function shell(view: View, body: string) {
           ${navButton('today', 'Home', view === 'today')}
           ${navButton('fast', 'Fast move', view === 'fast' || view === 'session')}
           ${navButton('openings', 'Openings', view === 'openings')}
+          ${navButton('games', 'My games', view === 'games')}
           ${navButton('progress', 'Progress', view === 'progress')}
         </nav>
         <button data-nav="settings" class="gear ${view === 'settings' ? 'on' : ''}" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true">${NAV_ICONS.settings}</svg></button>
@@ -91,9 +94,9 @@ function shell(view: View, body: string) {
 }
 
 // ---------------------------------------------------------------- addresses
-//   #/  Home · #/fast  Fast move · #/openings, #/o/...  Openings · #/progress · #/settings
+//   #/  Home · #/fast  Fast move · #/openings, #/o/...  Openings · #/games[/<id>]  My games · #/progress · #/settings
 
-const ROUTE: Record<string, string> = { today: '', fast: 'fast', openings: 'openings', progress: 'progress', settings: 'settings' };
+const ROUTE: Record<string, string> = { today: '', fast: 'fast', openings: 'openings', games: 'games', progress: 'progress', settings: 'settings' };
 
 /** Go to a top-level page (through the address, so the back button works). */
 function go(view: View) {
@@ -121,13 +124,16 @@ function route() {
   const [path, query = ''] = hash.slice(2).split('?');
   const parts = path.split('/').filter(Boolean);
   const top = parts[0] ?? '';
-  const view: View = top === 'fast' ? 'fast' : top === 'openings' || top === 'o' ? 'openings' : top === 'progress' ? 'progress' : top === 'settings' ? 'settings' : 'today';
+  const view: View =
+    top === 'fast' ? 'fast' : top === 'openings' || top === 'o' ? 'openings' : top === 'games' ? 'games' : top === 'progress' ? 'progress' : top === 'settings' ? 'settings' : 'today';
   if (view !== 'openings') leaveOpenings();
+  if (view !== 'games') leaveGames();
   currentView = view;
   if (view === 'today') renderToday();
   else if (view === 'fast') renderHome();
   else if (view === 'openings')
     routeOpenings({ shell: (body) => shell('openings', body), engine: judge, engineReady: judgeReady }, parts, new URLSearchParams(query));
+  else if (view === 'games') routeGames({ shell: (body) => shell('games', body) }, parts, new URLSearchParams(query));
   else if (view === 'progress') renderProgress();
   else if (view === 'settings') renderSettings();
 }
