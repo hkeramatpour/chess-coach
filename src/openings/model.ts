@@ -4,8 +4,10 @@ import { Chess } from 'chess.js';
 import type { Line, MoveNote, Opening } from './types.ts';
 import { italian } from './italian.ts';
 import { queensGambit } from './queens-gambit.ts';
+import { caroKann } from './caro-kann.ts';
+import { blackSetup } from './black-setup.ts';
 
-export const OPENINGS: Opening[] = [italian, queensGambit];
+export const OPENINGS: Opening[] = [italian, queensGambit, caroKann, blackSetup];
 
 export interface Step {
   note: MoveNote;

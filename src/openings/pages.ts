@@ -6,8 +6,8 @@
 import type { Engine } from '../engine.ts';
 import { logEvent } from '../log.ts';
 import { IDEAS } from './ideas.ts';
-import { OPENINGS, lineById } from './model.ts';
-import { cardStart, coreLines, defencesHtml, drawThumbs, gamesHtml, nextStep, pathOf, themesHtml, type PathStep } from './sections.ts';
+import { OPENINGS, lineById, resolve } from './model.ts';
+import { cardStart, choicesHtml, coreLines, defencesHtml, drawThumbs, gamesHtml, nextStep, pathOf, structuresHtml, theirName, themesHtml, type PathStep } from './sections.ts';
 import { allProgress, progressOf, saveProgress } from './store.ts';
 import { loadCoach } from '../coach/data.ts';
 import { closeNoteEditor, newAnswers, notesWhere, openNoteEditor, renderNotes } from '../coach/notes.ts';
@@ -64,6 +64,9 @@ export function routeOpenings(c: OpeningsContext, parts: string[], q: URLSearchP
   if (route) saveProgress(op.id, (p) => (p.lastSection = route));
   logEvent('opening_page', { opening: op.id, page: route || 'overview' });
   if (section === 'learn' && sub === 'defences') return frame(op, 'learn', 'defences', defencesHtml(op, progressOf(op.id).studied), true);
+  if (section === 'learn' && sub === 'structures' && op.structures?.length) return frame(op, 'learn', 'structures', structuresHtml(op), true);
+  // As Black, the opponent picks the variation: Learn starts with White's choices.
+  if (section === 'learn' && op.side === 'black') return frame(op, 'learn', 'main', choicesHtml(op, progressOf(op.id).studied), true);
   if (section === 'learn') return renderLearn(op);
   if (section === 'traps')
     return frame(op, 'traps', sub || 'punish', themesHtml(op, sub === 'avoid' ? op.trapsToAvoid : op.mistakes, sub === 'avoid' ? 'avoid' : 'punish', progressOf(op.id).studied), true);
@@ -75,30 +78,48 @@ export function routeOpenings(c: OpeningsContext, parts: string[], q: URLSearchP
 
 // ---------------------------------------------------------------- the opening frame
 
-const SECTIONS = [
-  { id: 'overview', title: 'Overview', route: '' },
-  { id: 'learn', title: 'Learn', route: 'learn' },
-  { id: 'traps', title: 'Traps', route: 'traps' },
-  { id: 'games', title: 'Master games', route: 'games' },
-  { id: 'train', title: 'Train', route: 'train' },
-  { id: 'notes', title: 'My notes', route: 'notes' },
-] as const;
+type Tab = { id: string; title: string; route: string };
 
-const SUBS: Record<string, { id: string; title: string; route: string }[]> = {
-  learn: [
-    { id: 'main', title: 'Main line & branches', route: 'learn' },
-    { id: 'defences', title: 'Their other defences', route: 'learn/defences' },
-  ],
-  traps: [
-    { id: 'punish', title: 'Punish their mistakes', route: 'traps' },
-    { id: 'avoid', title: 'Avoid these traps', route: 'traps/avoid' },
-  ],
-  train: [
-    { id: 'positions', title: 'Key positions', route: 'train' },
-    { id: 'lines', title: 'Play the lines', route: 'train/lines' },
-    { id: 'explore', title: 'Explore', route: 'train/explore' },
-  ],
-};
+/** The sections of an opening. A light course has only Overview, Learn and notes; as Black, Traps opens on the traps to avoid. */
+function sectionsOf(op: Opening): Tab[] {
+  const all: Tab[] = [
+    { id: 'overview', title: 'Overview', route: '' },
+    { id: 'learn', title: 'Learn', route: 'learn' },
+    { id: 'traps', title: 'Traps', route: op.side === 'black' ? 'traps/avoid' : 'traps' },
+    { id: 'games', title: 'Master games', route: 'games' },
+    { id: 'train', title: 'Train', route: 'train' },
+    { id: 'notes', title: 'My notes', route: 'notes' },
+  ];
+  return op.light ? all.filter((s) => ['overview', 'learn', 'notes'].includes(s.id)) : all;
+}
+
+/** A section's tabs. As Black: White's choices, White's other tries and the pawn structures; the traps to avoid come first. */
+function subsOf(op: Opening, section: string): Tab[] | undefined {
+  const them = op.side === 'white' ? 'Black' : 'White';
+  if (section === 'learn')
+    return op.side === 'black'
+      ? [
+          { id: 'main', title: `${them}'s choices`, route: 'learn' },
+          ...(op.defences.length ? [{ id: 'defences', title: `${them}'s other tries`, route: 'learn/defences' }] : []),
+          ...(op.structures?.length ? [{ id: 'structures', title: 'Structures', route: 'learn/structures' }] : []),
+        ]
+      : [
+          { id: 'main', title: 'Main line & branches', route: 'learn' },
+          { id: 'defences', title: 'Their other defences', route: 'learn/defences' },
+        ];
+  if (section === 'traps') {
+    const punish = { id: 'punish', title: 'Punish their mistakes', route: 'traps' };
+    const avoid = { id: 'avoid', title: 'Avoid these traps', route: 'traps/avoid' };
+    return op.side === 'black' ? [avoid, punish] : [punish, avoid];
+  }
+  if (section === 'train')
+    return [
+      { id: 'positions', title: 'Key positions', route: 'train' },
+      { id: 'lines', title: 'Play the lines', route: 'train/lines' },
+      { id: 'explore', title: 'Explore', route: 'train/explore' },
+    ];
+  return undefined;
+}
 
 function sectionProgress(op: Opening, steps: PathStep[], id: string): string {
   const pick = (ids: PathStep['id'][]) => steps.filter((s) => ids.includes(s.id));
@@ -121,7 +142,7 @@ function sectionProgress(op: Opening, steps: PathStep[], id: string): string {
 function frame(op: Opening, section: string, sub: string, content: string, cards = false, crumb = ''): HTMLElement {
   noteOp = op;
   const steps = pathOf(op, progressOf(op.id));
-  const subs = SUBS[section];
+  const subs = subsOf(op, section);
   ctx.shell(`
     <div class="op-page">
       <aside class="op-nav">
@@ -134,7 +155,7 @@ function frame(op: Opening, section: string, sub: string, content: string, cards
             <button id="note-open" class="chip note-open" title="Write down what you understand here (key: N)">✎ Note</button>
           </span>
         </div>
-        <nav class="op-sections">${SECTIONS.map(
+        <nav class="op-sections">${sectionsOf(op).map(
           (s) => `<a href="#/o/${op.id}${s.route ? '/' + s.route : ''}" class="${s.id === section ? 'on' : ''}">${s.title}${sectionProgress(op, steps, s.id)}</a>`,
         ).join('')}</nav>
       </aside>
@@ -151,7 +172,7 @@ function frame(op: Opening, section: string, sub: string, content: string, cards
     </div>`);
   const el = document.getElementById('op-content')!;
   bindPanel(op);
-  if (cards) bindCards(op, el, section === 'learn' ? `learn/${sub}` : section === 'traps' ? `traps${sub === 'avoid' ? '/avoid' : ''}` : section);
+  if (cards) bindCards(op, el, subs?.find((t) => t.id === sub)?.route ?? section);
   return el;
 }
 
@@ -162,7 +183,7 @@ function bindCards(op: Opening, el: HTMLElement, from: string) {
     b.addEventListener('click', () => {
       const id = b.dataset.line!;
       logEvent('opening_card', { opening: op.id, from, line: id });
-      nav(`o/${op.id}/line/${id}?ply=${cardStart(op, id)}&from=${from}`);
+      nav(`o/${op.id}/line/${id}?ply=${b.dataset.ply ?? cardStart(op, id)}&from=${from}`);
     }),
   );
   el.querySelectorAll<HTMLButtonElement>('[data-game]').forEach((b) => b.addEventListener('click', () => nav(`o/${op.id}/games/${b.dataset.game}`)));
@@ -180,10 +201,32 @@ function miniPath(steps: PathStep[]): string {
 }
 
 const COMING: { name: string; side: 'white' | 'black'; tagline: string }[] = [
-  { name: '1...e5 against 1.e4', side: 'black', tagline: 'Meet the Italian, Two Knights, Scotch and Ruy Lopez with solid, classical moves.' },
-  { name: 'Caro-Kann', side: 'black', tagline: 'A rock-solid answer to 1.e4: ...c6 and ...d5.' },
-  { name: "Queen's Gambit Declined", side: 'black', tagline: 'The classical answer to 1.d4: hold the centre with ...d5 and ...e6.' },
+  { name: 'The Slav: a full course against 1.d4', side: 'black', tagline: "The Caro-Kann's twin against 1.d4: ...d5, ...c6 and ...Bf5, in depth." },
 ];
+
+/** The first moves an opening answers: "1.e4" for the Caro-Kann, the list for a light course. */
+function coversOf(op: Opening): string[] {
+  if (op.covers?.length) return op.covers;
+  const first = resolve(op, op.lines[0].id)[0];
+  return first ? [`1.${first.san}`] : [];
+}
+
+/** As Black you answer whatever White plays first: which of your openings covers which first move. */
+function repertoireMap(): string {
+  const ops = OPENINGS.filter((o) => o.side === 'black');
+  if (!ops.length) return '';
+  return `<div class="repertoire card">
+      <h3>Your Black repertoire</h3>
+      <p class="small muted">White moves first, so as Black you need an answer to every first move. Here is yours:</p>
+      <ul>${ops
+        .map((op) => {
+          const c = coversOf(op);
+          const shown = c.length > 4 ? `${c.slice(0, 3).join(', ')} and everything else` : c.join(', ');
+          return `<li><span class="rep-move">${esc(shown)}</span><span class="rep-arrow">→</span><a href="#/o/${op.id}">${esc(op.name)}</a>${op.light ? ' <span class="tag light-tag">short course</span>' : ''}</li>`;
+        })
+        .join('')}</ul>
+    </div>`;
+}
 
 function renderList() {
   const prog = allProgress();
@@ -192,8 +235,8 @@ function renderList() {
       .map((op) => {
         const steps = pathOf(op, prog[op.id] ?? { studied: {} });
         return `<a class="opening-card" href="#/o/${op.id}">
-          <span class="opening-name">${esc(op.name)}</span>
-          <span class="muted small">${esc(op.tagline)}</span>
+          <span class="opening-name">${esc(op.name)}${op.light ? ' <span class="tag light-tag">short course</span>' : ''}</span>
+          <span class="muted small">${op.side === 'black' ? `Against ${esc(coversOf(op).length > 4 ? coversOf(op).slice(0, 3).join(', ') + '…' : coversOf(op).join(', '))}. ` : ''}${esc(op.tagline)}</span>
           ${miniPath(steps)}
         </a>`;
       })
@@ -201,7 +244,7 @@ function renderList() {
     const soon = COMING.filter((c) => c.side === side)
       .map((c) => `<div class="opening-card soon"><span class="opening-name">${esc(c.name)}</span><span class="muted small">${esc(c.tagline)}</span><span class="tag">Coming soon</span></div>`)
       .join('');
-    return `<section class="op-group"><h2>You play ${sideName(side)}</h2><div class="opening-list">${ops}${soon}</div></section>`;
+    return `<section class="op-group"><h2>You play ${sideName(side)}</h2>${side === 'black' ? repertoireMap() : ''}<div class="opening-list">${ops}${soon}</div></section>`;
   };
   ctx.shell(`
     <section class="page-head">
@@ -405,7 +448,7 @@ function renderLine(op: Opening, lineId: string, q: URLSearchParams) {
   const from = q.get('from') || sectionOfLine(op, lineById(op, lineId));
   const drill = q.get('drill') === '1';
   const [section, sub = ''] = from.split('/');
-  const subTitle = SUBS[section]?.find((t) => t.route === from)?.title ?? SECTIONS.find((s) => s.route === section)?.title ?? '';
+  const subTitle = subsOf(op, section)?.find((t) => t.route === from)?.title ?? sectionsOf(op).find((s) => s.id === section)?.title ?? '';
   const crumb = `<div class="crumb"><a href="#/o/${op.id}/${from}">← ${esc(subTitle)}</a></div>`;
   const el = frame(op, section, sub, '', false, crumb);
   study(op, el, { kind: 'line', lineId }, Number(q.get('ply') ?? 0), from, drill);
@@ -446,8 +489,8 @@ function renderTrain(op: Opening, sub: string, q: URLSearchParams) {
     const ids = (xs: string[]) => [...new Set(xs)].map((id) => byId.get(id)).filter((l): l is Line => !!l);
     const content = `
       <p class="sec-intro">Play through a line and find your own moves before they are shown. The engine judges anything you try.</p>
-      <section class="sec-theme"><h2>Main line & branches</h2><div class="drill-list">${coreLines(op).map((l) => row(l, '')).join('')}</div></section>
-      <section class="sec-theme"><h2>Their other defences</h2><div class="drill-list">${ids(op.defences).map((l) => row(l, '')).join('')}</div></section>
+      <section class="sec-theme"><h2>${op.side === 'black' ? `${theirName(op)}'s choices` : 'Main line & branches'}</h2><div class="drill-list">${coreLines(op).map((l) => row(l, '')).join('')}</div></section>
+      <section class="sec-theme"><h2>${op.side === 'black' ? `${theirName(op)}'s other tries` : 'Their other defences'}</h2><div class="drill-list">${ids(op.defences).map((l) => row(l, '')).join('')}</div></section>
       <section class="sec-theme"><h2>Traps</h2><div class="drill-list">${ids([...op.mistakes.flatMap((t) => t.lines), ...op.trapsToAvoid.flatMap((t) => t.lines)]).map((l) => row(l, '')).join('')}</div></section>`;
     frame(op, 'train', 'lines', content);
     return;
@@ -455,7 +498,9 @@ function renderTrain(op: Opening, sub: string, q: URLSearchParams) {
   if (sub === 'explore') {
     const el = frame(op, 'train', 'explore', '');
     const fen = q.get('fen');
-    mountExplore(el, { op, fen: fen || 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', san: q.get('san') ?? undefined, engine: ctx.engine, engineReady: ctx.engineReady });
+    // As Black, start after White's first move of the main line, so it's your move.
+    const start = op.side === 'black' ? resolve(op, op.lines[0].id)[0]?.fenAfter : undefined;
+    mountExplore(el, { op, fen: fen || start || 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', san: q.get('san') ?? undefined, engine: ctx.engine, engineReady: ctx.engineReady });
     return;
   }
   const el = frame(op, 'train', 'positions', '');

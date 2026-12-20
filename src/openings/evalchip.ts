@@ -27,7 +27,8 @@ function label(s: Score): { num: string; words: string; side: 'white' | 'black' 
   const a = Math.abs(p);
   const side = a < 0.3 ? 'equal' : p > 0 ? 'white' : 'black';
   const who = p > 0 ? 'White' : 'Black';
-  const words = a < 0.3 ? 'about equal' : a < 1 ? `${who} is a little better` : a < 2 ? `${who} is clearly better` : `${who} is winning`;
+  // The usual scale (as in chess books and engines): equal, a slight edge, a clear advantage, winning.
+  const words = a < 0.3 ? 'about equal' : a < 0.7 ? `${who} is slightly better` : a < 1.5 ? `${who} is clearly better` : `${who} is winning`;
   const num = a < 0.05 ? '0.0' : `${p > 0 ? '+' : '−'}${a.toFixed(1)}`;
   return { num, words, side };
 }

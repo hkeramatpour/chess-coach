@@ -2299,3 +2299,98 @@ button.gmove.cur sup {
     grid-template-columns: minmax(0, 1fr) 460px;
   }
 }
+
+/* ---------- Black openings: White's choices, structures, the repertoire map */
+.tag.often-tag {
+  font-size: 0.72rem;
+  padding: 0.05rem 0.45rem;
+  vertical-align: middle;
+}
+.tag.often-0 {
+  background: #e3f1e4;
+  color: #15602a;
+}
+.tag.often-1 {
+  background: #eef3fb;
+  color: #1f5fbf;
+}
+.tag.often-2,
+.tag.often-3 {
+  background: #ece9e1;
+  color: var(--muted);
+}
+.struct-list {
+  display: grid;
+  gap: 0.7rem;
+}
+.struct-card {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+  margin: 0;
+}
+.struct-thumb {
+  width: 200px;
+  height: 200px;
+}
+.struct-text h2 {
+  font-size: 1.1rem;
+  margin: 0 0 0.2rem;
+}
+.struct-text h3 {
+  font-size: 0.95rem;
+  margin: 0.6rem 0 0.15rem;
+}
+.struct-text p {
+  margin: 0;
+}
+.struct-text .chips {
+  margin-top: 0.6rem;
+}
+@media (max-width: 560px) {
+  .struct-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .struct-thumb {
+    width: min(260px, 100%);
+    height: auto;
+    aspect-ratio: 1;
+  }
+}
+.repertoire {
+  margin: 0.4rem 0 0.8rem;
+}
+.repertoire h3 {
+  margin: 0 0 0.2rem;
+  font-size: 1rem;
+}
+.repertoire ul {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+.repertoire li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.5rem;
+}
+.rep-move {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.rep-arrow {
+  color: var(--muted);
+}
+.repertoire a {
+  font-weight: 600;
+}
+.tag.light-tag {
+  font-size: 0.72rem;
+  background: #ece9e1;
+  color: var(--muted);
+  vertical-align: middle;
+}
