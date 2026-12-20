@@ -602,6 +602,7 @@ export const italian: Opening = {
           why: 'Checkmate. Your own pieces on e2, f1 and d1 box the king in.',
         },
       ],
+      summary: '3...Nd4 leaves e5 hanging on purpose: 4.Nxe5? Qg5! forks your knight and g2, and greedy play ends in Nf3# with your own pieces boxing in your king.',
       plan: 'The lesson: before grabbing something, ask "what does their last move attack?" 3...Nd4 left e5 hanging on purpose. When a strong-looking move hangs a pawn for free, look for the trap.',
     },
     {
@@ -1083,7 +1084,21 @@ export const italian: Opening = {
       title: 'Fake pins and poisoned pawns',
       idea: 'pin',
       text: 'A pin is only real if breaking it costs something, and a free pawn is only free if nothing bad follows. These traps punish a natural-looking capture or pin.',
-      lines: ['legal', 'petrov-trap'],
+      lines: ['legal', 'philidor-trap'],
+    },
+    {
+      id: 'discovered',
+      title: 'Discovered attacks',
+      idea: 'discovered-attack',
+      text: 'A piece moves out of the way and uncovers an attack by the piece behind it, so two things are attacked at once. Look for it when your queen or bishop stands behind one of your own pieces on a line to Black\'s king or queen.',
+      lines: ['petrov-trap', 'french-advance-bd3'],
+    },
+    {
+      id: 'no-way-back',
+      title: 'Pieces with no way back',
+      idea: 'trapped-piece',
+      text: 'A piece that jumps forward early can run out of squares. Before you chase it, count its exits: if your pawns cover them, a quiet pawn move can trap it.',
+      lines: ['sicilian-alapin-ne4'],
     },
     {
       id: 'early-raids',

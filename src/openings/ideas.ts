@@ -160,6 +160,64 @@ That's why Qh5 or ...Qf6 in the first moves rarely works against careful play, e
 
 Rule: develop the minor pieces first. The queen comes out when there are safe squares for it.`,
   },
+  {
+    id: 'discovered-attack',
+    title: 'The discovered attack',
+    short: 'One piece moves out of the way, and the piece behind it attacks: two threats in one move.',
+    body: `Line up two of your pieces, the front one blocking the back one's line. When the front piece moves, it can make its own threat while the back piece's attack is suddenly "discovered". The opponent can usually answer only one of them.
+
+It is strongest when one of the two threats is check (a discovered check), because then the other threat simply happens. Examples in these lessons: Bd2 and Nd5 against a queen on a5 in the Scandinavian, Nc6+ uncovering the e-file in the Petrov trap, and Bb5+ in the French trap.
+
+Habit to build: when your pieces stand one behind the other, ask what happens if the front one moves. And when your opponent's pieces do, ask the same question for them.`,
+  },
+  {
+    id: 'fork-trick',
+    title: 'The fork trick',
+    short: '...Nxe4, and after Nxe4 the pawn fork ...d5 wins the piece back with a free centre.',
+    body: `A small tactic that decides many openings: the knight takes the e4-pawn, it looks like it hangs, and after Nxe4 the pawn move ...d5 attacks two pieces at once (the knight on e4 and a bishop on c4). Black gets the piece back and has a free centre.
+
+It works when your bishop stands on c4 and your knight on c3 guards e4 alone. It's why move order matters in quiet openings: with the bishop on e2 or b3, the fork trick doesn't work.
+
+White has the same weapon: Nxe5, and after ...Nxe5 the pawn fork d4.`,
+  },
+  {
+    id: 'trapped-piece',
+    title: 'The trapped piece',
+    short: "A piece that has no safe square to go back to can be won, even if nothing attacks it yet.",
+    body: `Before you jump forward with a piece, count its way back. A knight on the rim or deep in enemy territory, a bishop shut in by pawns, a queen grabbing a far-away pawn: each can run out of squares, and then a single attack wins it.
+
+The deep version: a piece doesn't need to be attacked to be weak. A piece with no squares is already half lost. Taking squares away (with pawn moves like a3, h3, or c3) is a quiet way to win material later.
+
+Examples here: the knight that goes ...Ne4 and ...Nxf2 in the Alapin trap, the knight on h8 after Nxf7 and Nxh8, and the queen on a6 after Qxb7.`,
+  },
+  {
+    id: 'pawn-chain',
+    title: 'Pawn chains',
+    short: 'Attack a pawn chain at its base, and play on the side the chain points to.',
+    body: `A pawn chain is a diagonal line of pawns that defend each other, like White's d4–e5 against Black's e6–d5 in the French or Caro-Kann Advance. The front pawn is defended; the base (d4 for White, e6 or d5 for Black) is the one that can be attacked.
+
+Aron Nimzowitsch, the great chess thinker of the 1920s, gave two rules. Attack the chain at its base: that is why Black plays ...c5 and ...Qb6 against d4. And play on the side the chain points to: White's chain d4–e5 points to the kingside, so White's chances are there; Black's points to the queenside.
+
+Space is the reward of a chain: the side behind it has more room for pieces. The price is that the base needs constant defending.`,
+  },
+  {
+    id: 'space',
+    title: 'Space',
+    short: 'More space means more room for your pieces; the cramped side wants to trade.',
+    body: `Pawns that stand further forward claim squares behind them for your pieces. With more space, you can move pieces from one side to the other quickly; your opponent's pieces get in each other's way.
+
+The rule that follows: the side with more space avoids trades (every trade gives the cramped side more air), and the cramped side looks for trades and pawn breaks to free itself. That's the story of the Philidor and the Pirc: Black accepts less space at first and waits for the right moment to strike back with ...c5, ...d5 or ...f5.`,
+  },
+  {
+    id: 'fianchetto',
+    title: 'The fianchetto',
+    short: 'A bishop developed on g7 or b7 (g2 or b2) works along the longest diagonal of the board.',
+    body: `"Fianchetto" is Italian for "little flank". Instead of developing the bishop to the centre, you push the knight's pawn one square (g6) and put the bishop behind it (Bg7). From there it sees the whole long diagonal, into the opponent's centre and queenside.
+
+The bishop is safe and also protects your castled king. The price: the squares around it (f6, h6 for Black) get weaker, and if the bishop is traded the king loses a defender.
+
+Openings like the Pirc, Modern, King's Indian and Dragon are built around it. Against a fianchetto, a common plan is Be3 and Qd2, aiming to trade the bishop with Bh6.`,
+  },
 ];
 
 export const IDEA_BY_ID: Record<string, Idea> = Object.fromEntries(IDEAS.map((i) => [i.id, i]));
