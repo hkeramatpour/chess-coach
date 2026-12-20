@@ -18,6 +18,7 @@ import { store, type Attempt } from './store.ts';
 import { logEvent } from './log.ts';
 import { pullState } from './sync.ts';
 import { DESTINATION, evaluatePath, type StageStatus } from './path.ts';
+import { leaveOpenings, renderOpenings } from './openings/view.ts';
 
 
 const ENGINE_URL = import.meta.env.BASE_URL + 'stockfish/stockfish-19-lite-single.js';
@@ -31,7 +32,7 @@ const analyzer = new GameAnalyzer(background);
 analyzer.onProgress = () => updateAnalysisBadge();
 let currentView: View | null = null;
 
-type View = 'home' | 'session' | 'progress' | 'settings';
+type View = 'home' | 'session' | 'openings' | 'progress' | 'settings';
 
 // Any unexpected error goes to the log (so we can see it in the chat) and on screen.
 function reportError(message: string, stack?: string) {
@@ -62,9 +63,10 @@ const median = (xs: number[]) => {
 function shell(view: View, body: string) {
   app.innerHTML = `
     <header class="top">
-      <button class="brand" data-nav="home">♞ Chess Coach</button>
+      <button class="brand" data-nav="home">♞<span class="brand-text"> Chess Coach</span></button>
       <nav>
         <button data-nav="home" class="${view === 'home' || view === 'session' ? 'on' : ''}">Practice</button>
+        <button data-nav="openings" class="${view === 'openings' ? 'on' : ''}">Openings</button>
         <button data-nav="progress" class="${view === 'progress' ? 'on' : ''}">Progress</button>
         <button data-nav="settings" class="${view === 'settings' ? 'on' : ''}">Settings</button>
       </nav>
@@ -82,7 +84,10 @@ function shell(view: View, body: string) {
 function go(view: View) {
   window.scrollTo(0, 0);
   currentView = view;
+  if (view !== 'openings') leaveOpenings();
   if (view === 'home') renderHome();
+  else if (view === 'openings')
+    renderOpenings({ shell: (body) => shell('openings', body), engine: judge, engineReady: judgeReady });
   else if (view === 'progress') renderProgress();
   else if (view === 'settings') renderSettings();
 }
