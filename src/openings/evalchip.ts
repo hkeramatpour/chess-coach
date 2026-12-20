@@ -4,7 +4,11 @@ import { Chess } from 'chess.js';
 import type { Engine, Score } from '../engine.ts';
 
 const DEPTH = 14;
-const cache = new Map<string, Score>(); // fen -> score for the side to move
+export interface EvalResult {
+  score: Score; // for the side to move
+  best?: string; // the engine's best move, uci
+}
+const cache = new Map<string, EvalResult>();
 let wanted = '';
 
 /** The score from White's point of view. */
@@ -45,22 +49,30 @@ function render(el: HTMLElement, fen: string, s: Score | null) {
 /**
  * Shows the evaluation of `fen` in `el`. Fast stepping only analyses the position you stop on.
  * Pass `hidden` to blank it (e.g. while you are guessing moves).
+ * Resolves to the evaluation and the engine's best move, or null if the position was left
+ * before the engine finished (or there is nothing to evaluate).
  */
-export async function showEval(el: HTMLElement | null, fen: string, engine: Engine, engineReady: Promise<void>, hidden = false) {
-  if (!el) return;
+export async function showEval(el: HTMLElement | null, fen: string, engine: Engine, engineReady: Promise<void>, hidden = false): Promise<EvalResult | null> {
+  if (!el) return null;
   el.hidden = hidden;
   wanted = fen;
-  if (hidden) return;
+  if (hidden) return null;
   const hit = cache.get(fen);
-  if (hit || new Chess(fen).isGameOver()) return render(el, fen, hit ?? null);
+  if (hit || new Chess(fen).isGameOver()) {
+    render(el, fen, hit?.score ?? null);
+    return hit ?? null;
+  }
   render(el, fen, null);
   await new Promise((r) => setTimeout(r, 250));
-  if (wanted !== fen) return;
+  if (wanted !== fen) return null;
   await engineReady;
-  if (wanted !== fen) return;
+  if (wanted !== fen) return null;
   const a = await engine.analyse(fen, { depth: DEPTH });
-  const score = a.lines[0]?.score;
-  if (!score) return;
-  cache.set(fen, score);
-  if (wanted === fen && el.isConnected) render(el, fen, score);
+  const line = a.lines[0];
+  if (!line?.score) return null;
+  const res: EvalResult = { score: line.score, best: line.pv[0] };
+  cache.set(fen, res);
+  if (wanted !== fen || !el.isConnected) return null;
+  render(el, fen, res.score);
+  return res;
 }
