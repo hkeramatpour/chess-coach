@@ -10,7 +10,8 @@
     "start": "npm run build && node server.mjs",
     "serve": "node server.mjs",
     "typecheck": "tsc --noEmit",
-    "generate-positions": "node --experimental-strip-types scripts/generate-positions.ts"
+    "generate-positions": "node --experimental-strip-types scripts/generate-positions.ts",
+    "check-openings": "node --experimental-strip-types scripts/check-openings.ts"
   },
   "repository": {
     "type": "git",

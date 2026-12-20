@@ -18,6 +18,9 @@ import { store, type Attempt } from './store.ts';
 import { logEvent } from './log.ts';
 import { pullState } from './sync.ts';
 import { DESTINATION, evaluatePath, type StageStatus } from './path.ts';
+import { leaveOpenings, openingSummary, routeOpenings } from './openings/pages.ts';
+import { OPENINGS } from './openings/model.ts';
+import { allProgress } from './openings/store.ts';
 
 
 const ENGINE_URL = import.meta.env.BASE_URL + 'stockfish/stockfish-19-lite-single.js';
@@ -31,7 +34,7 @@ const analyzer = new GameAnalyzer(background);
 analyzer.onProgress = () => updateAnalysisBadge();
 let currentView: View | null = null;
 
-type View = 'home' | 'session' | 'progress' | 'settings';
+type View = 'today' | 'fast' | 'session' | 'openings' | 'progress' | 'settings';
 
 // Any unexpected error goes to the log (so we can see it in the chat) and on screen.
 function reportError(message: string, stack?: string) {
@@ -59,32 +62,142 @@ const median = (xs: number[]) => {
   return s[Math.floor(s.length / 2)];
 };
 
+const NAV_ICONS: Record<string, string> = {
+  today: '<path d="M4 10.5 12 4l8 6.5V20h-5.5v-6h-5v6H4z"/>',
+  fast: '<path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12z"/>',
+  openings: '<path d="M3 5.5C6 4 9 4 12 6.5 15 4 18 4 21 5.5v13c-3-1.5-6-1.5-9 1-3-2.5-6-2.5-9-1z"/><path d="M12 6.5v13"/>',
+  progress: '<path d="M3 20h18"/><path d="m4.5 15.5 4.5-4.5 3.5 3 7-7.5"/><path d="M15 6.5h4.5V11"/>',
+  settings: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/>',
+};
+const navButton = (view: string, label: string, on: boolean) =>
+  `<button data-nav="${view}" class="${on ? 'on' : ''}" ${on ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${NAV_ICONS[view]}</svg><span>${label}</span></button>`;
+
 function shell(view: View, body: string) {
   app.innerHTML = `
-    <header class="top">
-      <button class="brand" data-nav="home">♞ Chess Coach</button>
-      <nav>
-        <button data-nav="home" class="${view === 'home' || view === 'session' ? 'on' : ''}">Practice</button>
-        <button data-nav="progress" class="${view === 'progress' ? 'on' : ''}">Progress</button>
-        <button data-nav="settings" class="${view === 'settings' ? 'on' : ''}">Settings</button>
-      </nav>
+    <header class="top view-${view}">
+      <div class="top-inner">
+        <button class="brand" data-nav="home" aria-label="Chess Coach home"><span class="logo">♞</span><span class="brand-text">Chess Coach</span></button>
+        <nav>
+          ${navButton('today', 'Home', view === 'today')}
+          ${navButton('fast', 'Fast move', view === 'fast' || view === 'session')}
+          ${navButton('openings', 'Openings', view === 'openings')}
+          ${navButton('progress', 'Progress', view === 'progress')}
+        </nav>
+        <button data-nav="settings" class="gear ${view === 'settings' ? 'on' : ''}" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true">${NAV_ICONS.settings}</svg></button>
+      </div>
     </header>
     <main class="view-${view}">${body}</main>`;
-  app.querySelectorAll<HTMLButtonElement>('[data-nav]').forEach((b) =>
-    b.addEventListener('click', () => {
-      if (session && !confirm('Leave this session? Answers so far are kept.')) return;
-      endSession(false);
-      go(b.dataset.nav as View);
-    }),
-  );
+  app.querySelectorAll<HTMLButtonElement>('[data-nav]').forEach((b) => b.addEventListener('click', () => go(b.dataset.nav as View)));
 }
 
+// ---------------------------------------------------------------- addresses
+//   #/  Home · #/fast  Fast move · #/openings, #/o/...  Openings · #/progress · #/settings
+
+const ROUTE: Record<string, string> = { today: '', fast: 'fast', openings: 'openings', progress: 'progress', settings: 'settings' };
+
+/** Go to a top-level page (through the address, so the back button works). */
 function go(view: View) {
+  const hash = '#/' + (ROUTE[view] ?? '');
+  if (location.hash === hash || (hash === '#/' && !location.hash)) route();
+  else location.hash = hash;
+}
+
+let restoring = false; // putting the address back after "stay in the session"
+let lastHash = location.hash;
+
+function route() {
+  const hash = location.hash || '#/';
+  if (session && !restoring) {
+    if (!confirm('Leave this session? Answers so far are kept.')) {
+      restoring = true;
+      history.pushState(null, '', lastHash || '#/fast');
+      restoring = false;
+      return;
+    }
+    endSession(false);
+  }
+  lastHash = hash;
   window.scrollTo(0, 0);
+  const [path, query = ''] = hash.slice(2).split('?');
+  const parts = path.split('/').filter(Boolean);
+  const top = parts[0] ?? '';
+  const view: View = top === 'fast' ? 'fast' : top === 'openings' || top === 'o' ? 'openings' : top === 'progress' ? 'progress' : top === 'settings' ? 'settings' : 'today';
+  if (view !== 'openings') leaveOpenings();
   currentView = view;
-  if (view === 'home') renderHome();
+  if (view === 'today') renderToday();
+  else if (view === 'fast') renderHome();
+  else if (view === 'openings')
+    routeOpenings({ shell: (body) => shell('openings', body), engine: judge, engineReady: judgeReady }, parts, new URLSearchParams(query));
   else if (view === 'progress') renderProgress();
   else if (view === 'settings') renderSettings();
+}
+window.addEventListener('hashchange', () => {
+  if (!restoring) route();
+});
+
+// ---------------------------------------------------------------- Today (the home page)
+
+function renderToday() {
+  const pool = poolIfLoaded();
+  if (!pool) loadPool().then(() => currentView === 'today' && !session && renderToday(), () => {});
+  const settings = store.settings();
+  const due = Object.values(store.reviews()).filter((r) => r.due <= Date.now()).length;
+  const weekAgo = Date.now() - 7 * 24 * 3600 * 1000;
+  const week = store.attempts().filter((a) => a.ts >= weekAgo).length;
+  const prog = allProgress();
+  const linesWeek = Object.values(prog).reduce((n, p) => n + Object.values(p.studied ?? {}).filter((ts) => ts >= weekAgo).length, 0);
+  // the opening you worked on last, or the first one
+  const recent = [...OPENINGS].sort((a, b) => (prog[b.id]?.ts ?? 0) - (prog[a.id]?.ts ?? 0))[0];
+  const sum = recent ? openingSummary(recent) : null;
+  const keysOpen = OPENINGS.reduce((n, op) => n + op.keyPositions.filter((k) => !prog[op.id]?.keys?.[k.id]?.lastRight).length, 0);
+  const hour = new Date().getHours();
+  const hello = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  shell(
+    'today',
+    `
+    <section class="page-head">
+      <h1>${hello}</h1>
+      <p class="muted">${new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })} · This week: ${week} Fast move positions, ${linesWeek} opening lines.</p>
+    </section>
+    <div class="today-grid">
+      <section class="card today-card fast">
+        <div class="tc-head"><span class="tc-icon">⚡</span><h2>Fast move</h2></div>
+        <p>${settings.sessionLength} positions from real games, ${settings.seconds ? settings.seconds + ' seconds each' : 'at your own pace'}. See the danger, see the chance, decide.</p>
+        <p class="small muted">${due ? `<b>${due}</b> misses are due for review today.` : 'No reviews due today.'}</p>
+        <button class="primary big" id="today-fast" ${pool ? '' : 'disabled'}>${pool ? 'Start a session' : 'Loading positions…'}</button>
+        ${pathMini()}
+      </section>
+      ${
+        sum
+          ? `<section class="card today-card opening">
+              <div class="tc-head"><span class="tc-icon">📖</span><h2>${esc(sum.op.name)}</h2></div>
+              ${sum.cont ? `<a class="button primary" href="#/${sum.cont.route}">Continue: ${esc(sum.cont.label)}</a>` : `<a class="button primary" href="#/o/${sum.op.id}">Start the ${esc(sum.op.name)}</a>`}
+              ${sum.next ? `<a class="button" href="#/o/${sum.op.id}/${sum.next.route}">Next step: ${esc(sum.next.title)} (${sum.next.done}/${sum.next.total})</a>` : ''}
+              <div class="today-steps">${sum.steps
+                .map((st) => `<a href="#/o/${sum.op.id}/${st.route}" class="${st.total && st.done === st.total ? 'done' : ''}"><span>${esc(st.title)}</span><span class="mp-bar"><i style="width:${st.total ? Math.round((100 * st.done) / st.total) : 0}%"></i></span></a>`)
+                .join('')}</div>
+            </section>`
+          : ''
+      }
+      ${
+        keysOpen && sum
+          ? `<section class="card today-card train">
+              <div class="tc-head"><span class="tc-icon">🎯</span><h2>Key positions</h2></div>
+              <p>${keysOpen} position${keysOpen > 1 ? 's' : ''} to solve: find the move, and say why.</p>
+              <a class="button" href="#/o/${sum.op.id}/train">Train now</a>
+            </section>`
+          : ''
+      }
+    </div>`,
+  );
+  if (pool) document.getElementById('today-fast')!.addEventListener('click', () => startSession(pool));
+}
+
+/** The current Fast move stage, in one line. */
+function pathMini(): string {
+  const { stages } = evaluatePath(store.attempts());
+  const cur = stages.find((x) => !x.passed);
+  return cur ? `<p class="small muted">Your stage: <b>${esc(cur.title)}</b></p>` : '';
 }
 
 // ---------------------------------------------------------------- Home
@@ -94,11 +207,11 @@ function renderHome() {
   const pool = poolIfLoaded();
   if (!pool) {
     loadPool().then(
-      () => currentView === 'home' && !session && renderHome(),
+      () => currentView === 'fast' && !session && renderHome(),
       (e) => {
         logEvent('error', { where: 'loadPool', message: String((e as Error)?.message ?? e) });
         const btn = document.getElementById('start') as HTMLButtonElement | null;
-        if (btn && currentView === 'home') {
+        if (btn && currentView === 'fast') {
           btn.disabled = false;
           btn.textContent = "Couldn't load positions · tap to retry";
           btn.onclick = () => renderHome();
@@ -111,7 +224,7 @@ function renderHome() {
   const due = Object.values(store.reviews()).filter((r) => r.due <= Date.now()).length;
   const mine = store.myGames();
   shell(
-    'home',
+    'fast',
     `
     <section class="hero">
       <h1>Fast move</h1>
@@ -600,7 +713,7 @@ function finishSession() {
   for (const id of path.newlyPassed) logEvent('milestone', { stage: id });
   const newly = path.stages.filter((st) => path.newlyPassed.includes(st.id)).map((st) => st.title);
   shell(
-    'home',
+    'fast',
     `
     <section class="hero">
       <h1>${good} / ${results.length}</h1>
@@ -831,13 +944,13 @@ let bootDone = false;
 const boot = (how: string) => {
   if (bootDone) return;
   bootDone = true;
-  go('home');
+  route();
   logEvent('boot', { how, ms: Math.round(performance.now() - bootStart) });
   // The background engine (your imported games) starts once the screen is up.
   window.setTimeout(() => background.init({ Hash: 16 }).then(() => analyzer.run()), 3000);
 };
 pulled.then((applied) => {
   if (!bootDone) boot('synced');
-  else if (applied && currentView === 'home' && !session) renderHome(); // late copy from the server
+  else if (applied && !session && (currentView === 'fast' || currentView === 'today')) route(); // late copy from the server
 });
 window.setTimeout(() => boot('timeout'), 2500);

@@ -5,35 +5,15 @@
 //   node --experimental-strip-types scripts/generate-positions.ts [games] [maxPerKind]
 //
 // Re-running adds new positions to the existing file instead of replacing it.
-import { createRequire } from 'node:module';
-import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { Chess } from 'chess.js';
-import { Engine, type UciTransport } from '../src/engine.ts';
+import { Engine } from '../src/engine.ts';
+import { nodeTransport } from './node-engine.ts';
 import { classifyPosition, compactLines, type DrillPosition, type PositionKind } from '../src/fastmove.ts';
 
-const require = createRequire(import.meta.url);
 const GAMES = Number(process.argv[2] ?? 160);
 const MAX_PER_KIND = Number(process.argv[3] ?? 350);
 const PER_GAME = 40; // positions analysed per game
-
-// Each engine runs in its own process (the stockfish module holds one engine per process).
-function nodeTransport(): UciTransport {
-  const listeners: ((l: string) => void)[] = [];
-  const path = require('stockfish').findEngine('lite-single');
-  const child = spawn(process.execPath, [path], { stdio: ['pipe', 'pipe', 'inherit'] });
-  let buf = '';
-  child.stdout.on('data', (d: Buffer) => {
-    buf += d.toString();
-    let i;
-    while ((i = buf.indexOf('\n')) >= 0) {
-      const line = buf.slice(0, i).trim();
-      buf = buf.slice(i + 1);
-      if (line) listeners.forEach((cb) => cb(line));
-    }
-  });
-  return { post: (c) => child.stdin.write(c + '\n'), onLine: (cb) => listeners.push(cb), terminate: () => child.kill() };
-}
 
 const OPENINGS = [
   'e4 e5 Nf3 Nc6 Bc4 Bc5',

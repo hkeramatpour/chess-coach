@@ -32,7 +32,10 @@ export class Board {
   }
 
   /** Show a position and (optionally) let the side to move play one move. */
-  show(fen: string, opts: { lastMove?: [Square, Square]; interactive: boolean; onMove?: (m: Move) => void }) {
+  show(
+    fen: string,
+    opts: { lastMove?: [Square, Square]; interactive: boolean; onMove?: (m: Move) => void; orientation?: 'white' | 'black' },
+  ) {
     this.chess = new Chess(fen);
     this.onMove = opts.onMove ?? null;
     const color = this.chess.turn() === 'w' ? 'white' : 'black';
@@ -43,7 +46,7 @@ export class Board {
     this.api.set({
       fen,
       selected: undefined,
-      orientation: color,
+      orientation: opts.orientation ?? color,
       turnColor: color,
       check: this.chess.inCheck(),
       lastMove: opts.lastMove as Key[] | undefined,

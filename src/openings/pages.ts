@@ -1,0 +1,360 @@
+// The Openings pages and their addresses:
+//   #/openings                       the list          #/openings/ideas         the ideas library
+//   #/o/<id>                         Overview          #/o/<id>/learn[/defences]
+//   #/o/<id>/traps[/avoid]           #/o/<id>/games[/<game>]
+//   #/o/<id>/train[/lines|/explore]  #/o/<id>/line/<line>?ply=&from=<section>&drill=1
+import type { Engine } from '../engine.ts';
+import { logEvent } from '../log.ts';
+import { IDEAS } from './ideas.ts';
+import { OPENINGS, lineById } from './model.ts';
+import { cardStart, coreLines, defencesHtml, drawThumbs, gamesHtml, nextStep, pathOf, themesHtml, type PathStep } from './sections.ts';
+import { allProgress, progressOf, saveProgress } from './store.ts';
+import { mountStudy, unmountStudy, type StudySource } from './study.ts';
+import { mountExplore, mountQuiz, unmountExplore, unmountQuiz } from './train.ts';
+import type { Line, Opening } from './types.ts';
+import { bindIdeas, closeIdea, esc, paras, sideName } from './ui.ts';
+
+export interface OpeningsContext {
+  /** Draws the page frame with this body; the body is in the DOM afterwards. */
+  shell(body: string): void;
+  engine: Engine;
+  engineReady: Promise<void>;
+}
+
+let ctx: OpeningsContext;
+
+/** Go to an address (adds a history entry, so the phone's back button works). */
+export function nav(path: string) {
+  location.hash = '#/' + path;
+}
+/** Change the address without a new history entry or a redraw (stepping through a line). */
+function replaceRoute(path: string) {
+  history.replaceState(history.state, '', '#/' + path);
+}
+
+export function leaveOpenings() {
+  unmountStudy();
+  unmountQuiz();
+  unmountExplore();
+  closeIdea();
+}
+
+/** Draw the page for an address under #/openings or #/o/. */
+export function routeOpenings(c: OpeningsContext, parts: string[], q: URLSearchParams) {
+  ctx = c;
+  leaveOpenings();
+  if (parts[0] === 'openings') {
+    if (parts[1] === 'ideas') return renderIdeas();
+    return renderList();
+  }
+  const op = OPENINGS.find((o) => o.id === parts[1]);
+  if (!op) return renderList();
+  saveProgress(op.id, () => {});
+  const [section = '', sub = ''] = parts.slice(2);
+  if (section === 'line' && sub && op.lines.some((l) => l.id === sub)) return renderLine(op, sub, q);
+  if (section === 'games' && sub) {
+    const g = op.modelGames.find((x) => x.id === sub);
+    if (g) return renderGame(op, g.id, q);
+  }
+  const route = [section, sub].filter(Boolean).join('/');
+  if (route) saveProgress(op.id, (p) => (p.lastSection = route));
+  logEvent('opening_page', { opening: op.id, page: route || 'overview' });
+  if (section === 'learn' && sub === 'defences') return frame(op, 'learn', 'defences', defencesHtml(op, progressOf(op.id).studied), true);
+  if (section === 'learn') return renderLearn(op);
+  if (section === 'traps')
+    return frame(op, 'traps', sub || 'punish', themesHtml(op, sub === 'avoid' ? op.trapsToAvoid : op.mistakes, sub === 'avoid' ? 'avoid' : 'punish', progressOf(op.id).studied), true);
+  if (section === 'games') return frame(op, 'games', '', gamesHtml(op, progressOf(op.id).games ?? {}), true);
+  if (section === 'train') return renderTrain(op, sub || 'positions', q);
+  return renderOverview(op);
+}
+
+// ---------------------------------------------------------------- the opening frame
+
+const SECTIONS = [
+  { id: 'overview', title: 'Overview', route: '' },
+  { id: 'learn', title: 'Learn', route: 'learn' },
+  { id: 'traps', title: 'Traps', route: 'traps' },
+  { id: 'games', title: 'Master games', route: 'games' },
+  { id: 'train', title: 'Train', route: 'train' },
+] as const;
+
+const SUBS: Record<string, { id: string; title: string; route: string }[]> = {
+  learn: [
+    { id: 'main', title: 'Main line & branches', route: 'learn' },
+    { id: 'defences', title: 'Their other defences', route: 'learn/defences' },
+  ],
+  traps: [
+    { id: 'punish', title: 'Punish their mistakes', route: 'traps' },
+    { id: 'avoid', title: 'Avoid these traps', route: 'traps/avoid' },
+  ],
+  train: [
+    { id: 'positions', title: 'Key positions', route: 'train' },
+    { id: 'lines', title: 'Play the lines', route: 'train/lines' },
+    { id: 'explore', title: 'Explore', route: 'train/explore' },
+  ],
+};
+
+function sectionProgress(op: Opening, steps: PathStep[], id: string): string {
+  const pick = (ids: PathStep['id'][]) => steps.filter((s) => ids.includes(s.id));
+  const parts = id === 'learn' ? pick(['learn', 'defences']) : id === 'traps' ? pick(['traps']) : id === 'games' ? pick(['games']) : id === 'train' ? pick(['train']) : [];
+  const total = parts.reduce((n, s) => n + s.total, 0);
+  if (!total) return '';
+  const done = parts.reduce((n, s) => n + s.done, 0);
+  return `<span class="op-count ${done === total ? 'full' : ''}">${done}/${total}</span>`;
+}
+
+/**
+ * The opening page: a section bar (a sidebar on wide screens), the section's sub-tabs, and
+ * `content`. Returns the content element.
+ */
+function frame(op: Opening, section: string, sub: string, content: string, cards = false, crumb = ''): HTMLElement {
+  const steps = pathOf(op, progressOf(op.id));
+  const subs = SUBS[section];
+  ctx.shell(`
+    <div class="op-page">
+      <aside class="op-nav">
+        <div class="op-nav-head">
+          <a class="back" href="#/openings">← Openings</a>
+          <h1>${esc(op.name)}</h1>
+          <span class="tag side-${op.side}">You play ${sideName(op.side)}</span>
+        </div>
+        <nav class="op-sections">${SECTIONS.map(
+          (s) => `<a href="#/o/${op.id}${s.route ? '/' + s.route : ''}" class="${s.id === section ? 'on' : ''}">${s.title}${sectionProgress(op, steps, s.id)}</a>`,
+        ).join('')}</nav>
+      </aside>
+      <div class="op-main">
+        ${crumb}
+        ${
+          subs && !crumb
+            ? `<div class="op-tabs">${subs.map((t) => `<a href="#/o/${op.id}/${t.route}" class="${t.id === sub ? 'on' : ''}">${t.title}</a>`).join('')}</div>`
+            : ''
+        }
+        <div id="op-content" class="${cards ? 'sections' : ''}">${content}</div>
+      </div>
+    </div>`);
+  const el = document.getElementById('op-content')!;
+  if (cards) bindCards(op, el, section === 'learn' ? `learn/${sub}` : section === 'traps' ? `traps${sub === 'avoid' ? '/avoid' : ''}` : section);
+  return el;
+}
+
+function bindCards(op: Opening, el: HTMLElement, from: string) {
+  drawThumbs(el, op.side);
+  bindIdeas(el, `${op.id}/${from}`);
+  el.querySelectorAll<HTMLButtonElement>('[data-line]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const id = b.dataset.line!;
+      logEvent('opening_card', { opening: op.id, from, line: id });
+      nav(`o/${op.id}/line/${id}?ply=${cardStart(op, id)}&from=${from}`);
+    }),
+  );
+  el.querySelectorAll<HTMLButtonElement>('[data-game]').forEach((b) => b.addEventListener('click', () => nav(`o/${op.id}/games/${b.dataset.game}`)));
+}
+
+// ---------------------------------------------------------------- list and ideas
+
+function miniPath(steps: PathStep[]): string {
+  return `<div class="mini-path">${steps
+    .map((s) => {
+      const pct = s.total ? Math.round((100 * s.done) / s.total) : 0;
+      return `<div class="mp-step" title="${esc(s.title)}: ${s.done} of ${s.total}"><div class="mp-bar"><i style="width:${pct}%"></i></div><span>${esc(s.title)}</span></div>`;
+    })
+    .join('')}</div>`;
+}
+
+const COMING: { name: string; side: 'white' | 'black'; tagline: string }[] = [
+  { name: "Queen's Gambit", side: 'white', tagline: 'Offer a pawn to win the centre with 1.d4 and 2.c4.' },
+  { name: '1...e5 against 1.e4', side: 'black', tagline: 'Meet the Italian, Two Knights, Scotch and Ruy Lopez with solid, classical moves.' },
+  { name: 'Caro-Kann', side: 'black', tagline: 'A rock-solid answer to 1.e4: ...c6 and ...d5.' },
+  { name: "Queen's Gambit Declined", side: 'black', tagline: 'The classical answer to 1.d4: hold the centre with ...d5 and ...e6.' },
+];
+
+function renderList() {
+  const prog = allProgress();
+  const group = (side: 'white' | 'black') => {
+    const ops = OPENINGS.filter((o) => o.side === side)
+      .map((op) => {
+        const steps = pathOf(op, prog[op.id] ?? { studied: {} });
+        return `<a class="opening-card" href="#/o/${op.id}">
+          <span class="opening-name">${esc(op.name)}</span>
+          <span class="muted small">${esc(op.tagline)}</span>
+          ${miniPath(steps)}
+        </a>`;
+      })
+      .join('');
+    const soon = COMING.filter((c) => c.side === side)
+      .map((c) => `<div class="opening-card soon"><span class="opening-name">${esc(c.name)}</span><span class="muted small">${esc(c.tagline)}</span><span class="tag">Coming soon</span></div>`)
+      .join('');
+    return `<section class="op-group"><h2>You play ${sideName(side)}</h2><div class="opening-list">${ops}${soon}</div></section>`;
+  };
+  ctx.shell(`
+    <section class="page-head">
+      <h1>Openings</h1>
+      <p class="muted">Each opening follows the same path: learn every move and its purpose, the traps on both sides, how masters played it, then train it yourself.</p>
+    </section>
+    ${group('white')}
+    ${group('black')}
+    <a class="ideas-link" href="#/openings/ideas"><b>💡 Ideas library</b><span class="muted">${IDEAS.length} ideas behind the moves: the centre, tempo, pins, pawn chains, the isolated pawn…</span></a>`);
+}
+
+function renderIdeas() {
+  ctx.shell(`
+    <a class="back" href="#/openings">← Openings</a>
+    <h1>Ideas library</h1>
+    <p class="muted">The theory behind the moves. Each idea is linked from the moves that use it.</p>
+    <div class="ideas">${IDEAS.map(
+      (i) => `<details class="card idea"><summary><b>${esc(i.title)}</b><br><span class="muted small">${esc(i.short)}</span></summary>${paras(i.body)}</details>`,
+    ).join('')}</div>`);
+  document.querySelectorAll<HTMLDetailsElement>('details.idea').forEach((d, n) =>
+    d.addEventListener('toggle', () => d.open && logEvent('idea_open', { idea: IDEAS[n].id, from: 'library' })),
+  );
+}
+
+// ---------------------------------------------------------------- Overview
+
+/** Where "Continue" takes you in this opening, and how to say it. */
+export function continueOf(op: Opening): { route: string; label: string } | null {
+  const p = progressOf(op.id);
+  if (p.last && op.lines.some((l) => l.id === p.last!.line)) {
+    const line = lineById(op, p.last.line);
+    return { route: `o/${op.id}/line/${line.id}?ply=${p.last.ply}&from=${sectionOfLine(op, line)}`, label: line.name };
+  }
+  return null;
+}
+
+/** The section a line belongs to, for the breadcrumb. */
+function sectionOfLine(op: Opening, line: Line): string {
+  if (op.defences.includes(line.id)) return 'learn/defences';
+  if (op.mistakes.some((t) => t.lines.includes(line.id))) return 'traps';
+  if (op.trapsToAvoid.some((t) => t.lines.includes(line.id))) return 'traps/avoid';
+  return 'learn';
+}
+
+export function openingSummary(op: Opening) {
+  const steps = pathOf(op, progressOf(op.id));
+  return { op, steps, next: nextStep(steps), cont: continueOf(op) };
+}
+
+function renderOverview(op: Opening) {
+  const { steps, next, cont } = openingSummary(op);
+  const route = (s: PathStep) => `#/o/${op.id}/${s.route}`;
+  const content = `
+    <div class="ov-grid">
+      <section class="card ov-cheat">
+        <h2>Remember</h2>
+        ${op.cheatSheet.length ? `<ol>${op.cheatSheet.map((c) => `<li>${esc(c)}</li>`).join('')}</ol>` : '<p class="muted">Coming soon.</p>'}
+      </section>
+      <section class="card ov-path">
+        <h2>Your path</h2>
+        ${
+          cont || next
+            ? `<div class="ov-actions">
+                ${cont ? `<a class="button primary" href="#/${cont.route}">Continue: ${esc(cont.label)}</a>` : ''}
+                ${next ? `<a class="button" href="${route(next)}">Next step: ${esc(next.title)}</a>` : ''}
+              </div>`
+            : ''
+        }
+        <ol class="path-steps">${steps
+          .map((s, i) => {
+            const pct = s.total ? Math.round((100 * s.done) / s.total) : 0;
+            return `<li class="${s.total && s.done === s.total ? 'done' : ''} ${next?.id === s.id ? 'next' : ''}">
+              <a href="${route(s)}">
+                <span class="ps-num">${s.total && s.done === s.total ? '✓' : i + 1}</span>
+                <span class="ps-text"><b>${esc(s.title)}</b><span class="muted small">${esc(s.what)}</span></span>
+                <span class="ps-prog"><span class="mp-bar"><i style="width:${pct}%"></i></span><span class="small muted">${s.done}/${s.total}</span></span>
+              </a>
+            </li>`;
+          })
+          .join('')}</ol>
+      </section>
+      <section class="card ov-card">
+        <h2>The opening in short</h2>
+        <p class="lead">${esc(op.tagline)}</p>
+        <dl>
+          <dt>Pawn structure</dt><dd>${esc(op.card.structure)}</dd>
+          <dt>Your plan</dt><dd>${esc(op.card.yourPlan)}</dd>
+          <dt>Their plan</dt><dd>${esc(op.card.theirPlan)}</dd>
+          <dt>Strong when</dt><dd>${esc(op.card.strongWhen)}</dd>
+          <dt>Not so strong when</dt><dd>${esc(op.card.weakWhen)}</dd>
+        </dl>
+      </section>
+    </div>`;
+  frame(op, 'overview', '', content);
+}
+
+// ---------------------------------------------------------------- Learn and the study board
+
+function renderLearn(op: Opening) {
+  // Pick up where you were if that was a main-line/branch line; otherwise start the main line.
+  const core = coreLines(op).map((l) => l.id);
+  const p = progressOf(op.id);
+  const lineId = p.last && core.includes(p.last.line) ? p.last.line : op.lines[0].id;
+  const ply = p.last?.line === lineId ? p.last.ply : 0;
+  const el = frame(op, 'learn', 'main', '');
+  study(op, el, { kind: 'line', lineId }, ply, 'learn', false);
+}
+
+function renderLine(op: Opening, lineId: string, q: URLSearchParams) {
+  const from = q.get('from') || sectionOfLine(op, lineById(op, lineId));
+  const drill = q.get('drill') === '1';
+  const [section, sub = ''] = from.split('/');
+  const subTitle = SUBS[section]?.find((t) => t.route === from)?.title ?? SECTIONS.find((s) => s.route === section)?.title ?? '';
+  const crumb = `<div class="crumb"><a href="#/o/${op.id}/${from}">← ${esc(subTitle)}</a></div>`;
+  const el = frame(op, section, sub, '', false, crumb);
+  study(op, el, { kind: 'line', lineId }, Number(q.get('ply') ?? 0), from, drill);
+}
+
+function renderGame(op: Opening, gameId: string, q: URLSearchParams) {
+  const g = op.modelGames.find((x) => x.id === gameId)!;
+  const crumb = `<div class="crumb"><a href="#/o/${op.id}/games">← Master games</a></div>`;
+  const el = frame(op, 'games', '', '', false, crumb);
+  study(op, el, { kind: 'game', game: g }, Number(q.get('ply') ?? 0), 'games', false);
+}
+
+function study(op: Opening, el: HTMLElement, source: StudySource, ply: number, from: string, drill: boolean) {
+  mountStudy(el, {
+    op,
+    source,
+    ply,
+    drill,
+    engine: ctx.engine,
+    engineReady: ctx.engineReady,
+    onRoute: (src, p) => {
+      const extra = `from=${from}${drill ? '&drill=1' : ''}`;
+      if (src.kind === 'line') replaceRoute(from === 'learn' && !drill ? `o/${op.id}/learn` : `o/${op.id}/line/${src.lineId}?ply=${p}&${extra}`);
+      else replaceRoute(`o/${op.id}/games/${src.game.id}?ply=${p}`);
+    },
+    onExplore: (fen, san) => nav(`o/${op.id}/train/explore?fen=${encodeURIComponent(fen)}${san ? `&san=${encodeURIComponent(san)}` : ''}`),
+  });
+}
+
+// ---------------------------------------------------------------- Train
+
+function renderTrain(op: Opening, sub: string, q: URLSearchParams) {
+  if (sub === 'lines') {
+    const studied = progressOf(op.id).studied;
+    const row = (l: Line, from: string) =>
+      `<a class="drill-row" href="#/o/${op.id}/line/${l.id}?ply=${cardStart(op, l.id)}&from=train/lines&drill=1"><span class="kind-dot kind-${l.kind}"></span><span>${esc(l.name)}</span>${studied[l.id] ? '<span class="sec-done">✓</span>' : ''}<span class="muted small">${from}</span></a>`;
+    const byId = new Map(op.lines.map((l) => [l.id, l]));
+    const ids = (xs: string[]) => [...new Set(xs)].map((id) => byId.get(id)).filter((l): l is Line => !!l);
+    const content = `
+      <p class="sec-intro">Play through a line and find your own moves before they are shown. The engine judges anything you try.</p>
+      <section class="sec-theme"><h2>Main line & branches</h2><div class="drill-list">${coreLines(op).map((l) => row(l, '')).join('')}</div></section>
+      <section class="sec-theme"><h2>Their other defences</h2><div class="drill-list">${ids(op.defences).map((l) => row(l, '')).join('')}</div></section>
+      <section class="sec-theme"><h2>Traps</h2><div class="drill-list">${ids([...op.mistakes.flatMap((t) => t.lines), ...op.trapsToAvoid.flatMap((t) => t.lines)]).map((l) => row(l, '')).join('')}</div></section>`;
+    frame(op, 'train', 'lines', content);
+    return;
+  }
+  if (sub === 'explore') {
+    const el = frame(op, 'train', 'explore', '');
+    const fen = q.get('fen');
+    mountExplore(el, { op, fen: fen || 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', san: q.get('san') ?? undefined, engine: ctx.engine, engineReady: ctx.engineReady });
+    return;
+  }
+  const el = frame(op, 'train', 'positions', '');
+  mountQuiz(el, {
+    op,
+    engine: ctx.engine,
+    engineReady: ctx.engineReady,
+    onExplore: (fen, san) => nav(`o/${op.id}/train/explore?fen=${encodeURIComponent(fen)}${san ? `&san=${encodeURIComponent(san)}` : ''}`),
+  });
+}
