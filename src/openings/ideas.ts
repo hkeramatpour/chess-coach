@@ -40,7 +40,15 @@ In open positions time is everything: a lead of two or three tempi is often wort
 
 Many early attacks aim there: Bc4 + Qh5 (Scholar's mate), Bc4 + Ng5 (Two Knights), Bxf7+ sacrifices. Castling helps: after O-O the rook on f8 defends f7 as well.
 
-When you play Bc4, you are pointing at f7. When your opponent plays ...Bc5, they're pointing at f2. Always check what's aimed at your f-pawn before you move the pieces that defend it.`,
+When you play Bc4, you are pointing at f7. When your opponent plays ...Bc5, they're pointing at f2. Always check what's aimed at your f-pawn before you move the pieces that defend it.
+
+What you get when f7 breaks. Winning the f7-pawn is rarely just a pawn:
+• Forks: a knight on f7 hits d8 and h8, where the queen and rook start (4...h6? 5.Nxf7).
+• No castling: once f7 is gone or has moved, a bishop on c4 controls g8, so Black can't castle kingside. A king stuck in the centre is a target as soon as you open lines with d4.
+• Open lines to the king: the e8–h5 diagonal (Qh5+, Qf3+) and the f-file open up, and squares like e6 lose their guard (Qe6# is a typical finish).
+• Even when material ends up level (Bxf7+ Kxf7), the king that took on f7 stands in the open. The engine often rates that alone as worth more than a pawn.
+
+The mistakes that let you in: ignoring Ng5 (4...h6?, 4...Be7?, 4...d6?), grabbing e4 (4...Nxe4?), taking back on d5 with the knight (5...Nxd5?, the Fried Liver), defending e5 with ...f6?, and developing the c8-bishop too early (...Bg4, answered by Qb3).`,
   },
   {
     id: 'castle',

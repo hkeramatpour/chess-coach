@@ -60,16 +60,27 @@ const median = (xs: number[]) => {
   return s[Math.floor(s.length / 2)];
 };
 
+const NAV_ICONS: Record<string, string> = {
+  home: '<path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12z"/>',
+  openings: '<path d="M3 5.5C6 4 9 4 12 6.5 15 4 18 4 21 5.5v13c-3-1.5-6-1.5-9 1-3-2.5-6-2.5-9-1z"/><path d="M12 6.5v13"/>',
+  progress: '<path d="M3 20h18"/><path d="m4.5 15.5 4.5-4.5 3.5 3 7-7.5"/><path d="M15 6.5h4.5V11"/>',
+  settings: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/>',
+};
+const navButton = (view: string, label: string, on: boolean) =>
+  `<button data-nav="${view}" class="${on ? 'on' : ''}" ${on ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${NAV_ICONS[view]}</svg><span>${label}</span></button>`;
+
 function shell(view: View, body: string) {
   app.innerHTML = `
-    <header class="top">
-      <button class="brand" data-nav="home">♞<span class="brand-text"> Chess Coach</span></button>
-      <nav>
-        <button data-nav="home" class="${view === 'home' || view === 'session' ? 'on' : ''}">Practice</button>
-        <button data-nav="openings" class="${view === 'openings' ? 'on' : ''}">Openings</button>
-        <button data-nav="progress" class="${view === 'progress' ? 'on' : ''}">Progress</button>
-        <button data-nav="settings" class="${view === 'settings' ? 'on' : ''}">Settings</button>
-      </nav>
+    <header class="top view-${view}">
+      <div class="top-inner">
+        <button class="brand" data-nav="home" aria-label="Chess Coach home"><span class="logo">♞</span><span class="brand-text">Chess Coach</span></button>
+        <nav>
+          ${navButton('home', 'Practice', view === 'home' || view === 'session')}
+          ${navButton('openings', 'Openings', view === 'openings')}
+          ${navButton('progress', 'Progress', view === 'progress')}
+          ${navButton('settings', 'Settings', view === 'settings')}
+        </nav>
+      </div>
     </header>
     <main class="view-${view}">${body}</main>`;
   app.querySelectorAll<HTMLButtonElement>('[data-nav]').forEach((b) =>

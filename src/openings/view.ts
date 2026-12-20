@@ -8,8 +8,9 @@ import type { Shape } from '../fastmove.ts';
 import { logEvent } from '../log.ts';
 import { markDirty } from '../sync.ts';
 import { IDEAS, IDEA_BY_ID } from './ideas.ts';
-import { OPENINGS, branchesAt, lineById, moveNumber, resolve, sideOf, type Step } from './model.ts';
+import { OPENINGS, lineById, moveNumber, resolve, sideOf, type Step } from './model.ts';
 import type { Line, Opening } from './types.ts';
+import { renderTree, resetTree } from './tree.ts';
 
 export interface OpeningsContext {
   /** Draws the page frame with this body and returns nothing; the body is in the DOM afterwards. */
@@ -44,7 +45,7 @@ function saveProgress(id: string, update: (p: OpeningProgress) => void) {
 // ---------------------------------------------------------------- small helpers
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-const paras = (s: string) => s.split(/\n\s*\n/).map((p) => `<p>${esc(p.trim())}</p>`).join('');
+const paras = (s: string) => s.split(/\n\s*\n/).map((p) => `<p>${esc(p.trim()).replace(/\n/g, '<br>')}</p>`).join('');
 const sideName = (s: 'white' | 'black') => (s === 'white' ? 'White' : 'Black');
 const KIND_LABEL: Record<Line['kind'], string> = {
   main: 'Main line',
@@ -89,6 +90,7 @@ export function renderOpenings(c: OpeningsContext) {
   ctx = c;
   active = false;
   st = null;
+  resetTree();
   const prog = progress();
   const cards = OPENINGS.map((op) => {
     const studied = Object.keys(prog[op.id]?.studied ?? {}).filter((id) => op.lines.some((l) => l.id === id)).length;
@@ -153,8 +155,11 @@ function openOpening(op: Opening) {
           <button id="next" class="primary" aria-label="Forward">▶</button>
           <button id="last" aria-label="End">▶|</button>
         </div>
+        <div class="tree-card">
+          <div class="tree-head"><span>Move tree</span><span class="tree-key"><i class="k-w"></i>White <i class="k-b"></i>Black <i class="k-trap"></i>Trap</span></div>
+          <div id="tree" class="tree"></div>
+        </div>
         <div id="note"></div>
-        <div id="moves" class="lineview"></div>
         <label class="guess"><input type="checkbox" id="guess"> Guess your moves first</label>
       </div>
     </div>`);
@@ -231,8 +236,8 @@ function fenAt(ply: number): string {
   return ply === 0 ? new Chess().fen() : s.steps[ply - 1].fenAfter;
 }
 
-/** Redraw the board, controls, move list and explanation for the current point. */
-function draw(fresh = false) {
+/** Show the current position on the board, with the arrows of the last move's note. */
+function drawBoard(fresh = false) {
   const s = st!;
   const fen = fenAt(s.ply);
   const prev = s.ply > 0 ? s.steps[s.ply - 1] : null;
@@ -248,6 +253,12 @@ function draw(fresh = false) {
     s.board.showStatic(fen, lastMove);
   }
   s.board.shapes(s.guessing ? [] : marksToShapes(prev?.note.marks));
+}
+
+/** Redraw the board, controls, move tree and explanation for the current point. */
+function draw(fresh = false) {
+  const s = st!;
+  drawBoard(fresh);
 
   setText('count', `${s.ply} / ${s.steps.length}`);
   (document.getElementById('prev') as HTMLButtonElement).disabled = s.ply === 0;
@@ -255,24 +266,22 @@ function draw(fresh = false) {
   (document.getElementById('next') as HTMLButtonElement).disabled = s.ply === s.steps.length || s.guessing;
   (document.getElementById('last') as HTMLButtonElement).disabled = s.ply === s.steps.length;
 
-  // move list
-  const moves = document.getElementById('moves')!;
-  moves.innerHTML = `<div class="line">${s.steps
-    .map((x, i) => {
-      const num = i % 2 === 0 ? moveNumber(i) : '';
-      const cls = i === s.ply - 1 ? 'cur' : i < s.ply ? 'past' : '';
-      const mark = x.note.mistake ? '?' : '';
-      return `<span class="${cls}" data-ply="${i + 1}">${num}${esc(x.san)}${mark}</span>`;
-    })
-    .join(' ')}</div>`;
-  moves.querySelectorAll<HTMLElement>('[data-ply]').forEach((el) => el.addEventListener('click', () => goTo(Number(el.dataset.ply))));
-  // keep the current move visible inside the list (without scrolling the page)
-  const cur = moves.querySelector<HTMLElement>('.cur');
-  if (cur) {
-    const top = cur.offsetTop; // the list is position: relative
-    if (top < moves.scrollTop || top + cur.offsetHeight > moves.scrollTop + moves.clientHeight)
-      moves.scrollTop = top - moves.clientHeight / 2;
-  }
+  renderTree(document.getElementById('tree')!, {
+    op: s.op,
+    lineId: s.lineId,
+    ply: s.ply,
+    hideAhead: s.guess ? s.op.side : null,
+    onHover: (step) => {
+      if (st !== s || s.guessing) return;
+      if (!step) return drawBoard();
+      s.board.showStatic(step.fenAfter, [step.from as Square, step.to as Square]);
+      s.board.shapes([{ orig: step.from, dest: step.to, brush: 'blue' } as Shape]);
+    },
+    onPick: (lineId, ply) => {
+      if (lineId === s.lineId) goTo(ply);
+      else switchLine(lineId, ply);
+    },
+  });
 
   document.getElementById('note')!.innerHTML = noteHtml();
   bindNote();
@@ -339,21 +348,6 @@ function noteHtml(): string {
     </div>`);
   }
 
-  // other moves at this point
-  const branches = branchesAt(op, s.lineId, s.ply);
-  if (branches.length) {
-    const mine = sideOf(s.ply) === op.side;
-    parts.push(`<div class="branches">
-      <p class="small muted">${mine ? 'You could also play' : 'Your opponent can also play'}:</p>
-      ${branches
-        .map((l) => {
-          const first = resolve(op, l.id)[s.ply];
-          return `<button class="chip branch" data-branch="${l.id}"><b>${moveNumber(s.ply)}${esc(first.san)}</b> ${esc(l.name)}</button>`;
-        })
-        .join('')}
-    </div>`);
-  }
-
   if (s.ply === s.steps.length) {
     const line = lineById(op, s.lineId);
     const others = op.lines.filter((l) => l.id !== s.lineId);
@@ -394,9 +388,6 @@ function bindNote() {
         bindNote();
       } else draw();
     }),
-  );
-  document.querySelectorAll<HTMLButtonElement>('[data-branch]').forEach((b) =>
-    b.addEventListener('click', () => switchLine(b.dataset.branch!, s.ply + 1)),
   );
   document.querySelectorAll<HTMLButtonElement>('[data-goline]').forEach((b) =>
     b.addEventListener('click', () => {
@@ -469,5 +460,6 @@ function showIdea(id: string) {
 export function leaveOpenings() {
   active = false;
   st = null;
+  resetTree();
   document.getElementById('sheet')?.remove();
 }

@@ -303,6 +303,20 @@ export const italian: Opening = {
           san: 'd5',
           why: 'The best defence: a pawn blocks the bishop\'s diagonal to f7. (4...Bc5!?, the Traxler, is a wild counter-attack: deep theory for later.)',
           marks: ['d5c4:red'],
+          whyNot: [
+            {
+              san: 'Be7',
+              text: 'It ignores f7, like 4...h6 (see that line): 5.Nxf7 forks the queen on d8 and the rook on h8, and you win at least a rook for a knight, plus a pawn.',
+            },
+            {
+              san: 'd6',
+              text: 'Same story: d6 doesn\'t block the c4-bishop. 5.Nxf7 forks queen and rook.',
+            },
+            {
+              san: 'Qe7',
+              text: 'The queen defends f7, but only once against two attackers: 5.Bxf7+! Kd8 6.Bb3. You have won a pawn, and Black\'s king has lost the right to castle.',
+            },
+          ],
         },
         {
           san: 'exd5',
@@ -406,6 +420,95 @@ export const italian: Opening = {
         },
       ],
       plan: 'Bring everything: d4 to open the centre, O-O, Re1. Black\'s king is in the middle while your pieces arrive. Don\'t rush: keep adding attackers until something breaks.',
+    },
+    {
+      id: 'ng5-ignore',
+      name: '4...h6? Black ignores f7: the Nxf7 fork',
+      kind: 'trap',
+      from: { line: 'ng5', ply: 7 },
+      moves: [
+        {
+          san: 'h6',
+          mistake: true,
+          why: 'Black attacks your knight instead of defending f7. It is the most common mistake here, and it loses material at once.',
+          marks: ['h6g5:red', 'f7'],
+        },
+        {
+          san: 'Nxf7',
+          why: 'The knight takes on f7 and forks the queen on d8 and the rook on h8. Black can\'t save both.',
+          ideas: ['f7'],
+          marks: ['f7d8', 'f7h8'],
+          deeper:
+            'A knight on f7 (or f2) is a classic fork square: from there it hits d8 and h8, exactly where the queen and the king\'s rook start. Whenever f7 is weak and Black\'s queen and rook are still at home, look at Nxf7.',
+        },
+        {
+          san: 'Qe7',
+          why: 'The queen steps out of the fork. The rook on h8 is lost.',
+        },
+        {
+          san: 'Nxh8',
+          why: 'Take the rook. Your knight may get trapped in the corner later, but even then you have a rook and a pawn for a knight.',
+          marks: ['h8'],
+        },
+      ],
+      plan: 'You are up at least an exchange and a pawn (the engine says +6). Castle, develop, and if the h8-knight can\'t get out, let Black spend time winning it while you finish development. When you are this far ahead, simple, safe moves win.',
+    },
+    {
+      id: 'ng5-nxe4',
+      name: '4...Nxe4? Black grabs a pawn: Bxf7+',
+      kind: 'trap',
+      from: { line: 'ng5', ply: 7 },
+      moves: [
+        {
+          san: 'Nxe4',
+          mistake: true,
+          why: 'Black takes a pawn and attacks your knight, but f7 is still undefended.',
+          marks: ['e4g5:red', 'f7'],
+        },
+        {
+          san: 'Bxf7+',
+          why: 'Take with check. Black\'s king can\'t take back, because your knight on g5 defends the bishop.',
+          ideas: ['f7'],
+          marks: ['g5f7', 'f7'],
+        },
+        {
+          san: 'Ke7',
+          why: 'The only legal move. Black\'s king is already in the middle, and castling is gone for good.',
+          ideas: ['castle'],
+        },
+        {
+          san: 'd4',
+          why: 'Don\'t rush to take the knight back. First open the centre: d4 attacks e5 and opens the road for your c1-bishop to g5, aimed straight at the king.',
+          ideas: ['center', 'initiative'],
+          marks: ['d4e5', 'c1g5'],
+          deeper:
+            'If 6...Nxg5, then 7.Bxg5+ is check, and after the king moves you take the queen on d8. The bishop on g5 looks through the king at the queen behind it, a skewer. The e4-knight isn\'t running away: it is still attacked by your g5-knight.',
+          whyNot: [
+            {
+              san: 'Nxe4',
+              text: 'Taking back at once lets the king capture your bishop: 6...Kxf7, and the game is level. With 6.d4 you keep every threat alive.',
+            },
+          ],
+        },
+        {
+          san: 'h6',
+          why: 'Black\'s best: kick the g5-knight before it does more damage.',
+        },
+        {
+          san: 'Nxe4',
+          why: 'Now take the knight back.',
+        },
+        {
+          san: 'Kxf7',
+          why: 'Black wins your bishop. Count the material: it is even. But look at Black\'s king on f7.',
+        },
+        {
+          san: 'd5',
+          why: 'Kick the c6-knight away from the centre. Your pieces come out quickly; Black\'s king has no pawn shelter and can\'t castle.',
+          marks: ['d5c6'],
+        },
+      ],
+      plan: 'Material is level, but the engine says you are clearly better (+2.8): that is what breaking f7 gives you. Castle, put a rook on e1, play Qf3+ or Qh5+ when it hits something, and attack the exposed king.',
     },
 
     // ---------------------------------------------------------------- Traps and other replies
@@ -569,6 +672,159 @@ export const italian: Opening = {
         },
       ],
       plan: 'A healthy extra pawn and active pieces. Castle, develop, and trade pieces: when you are ahead, trades bring you closer to a won endgame.',
+    },
+    {
+      id: 'qb3',
+      name: '4.c3: if 4...Bg4, then Qb3! (for you)',
+      kind: 'alternative',
+      from: { line: 'legal', ply: 6 },
+      moves: [
+        {
+          san: 'c3',
+          why: 'Prepares d4, and opens the d1–b3 diagonal for your queen. Against 3...d6 this is just as good as 4.Nc3.',
+          marks: ['d1b3'],
+        },
+        {
+          san: 'Bg4',
+          why: 'The natural pin. But the bishop has left c8, and it was the only piece defending b7.',
+          ideas: ['pin'],
+          marks: ['g4d1:red', 'b7'],
+        },
+        {
+          san: 'Qb3',
+          why: 'A double attack: your queen hits b7, and with the bishop in front of it, it doubles the attack on f7.',
+          ideas: ['f7'],
+          marks: ['b3b7', 'c4f7', 'b7', 'f7'],
+          deeper:
+            'A queen behind a bishop on the same diagonal is called a battery. Queen on b3 and bishop on c4 together aim at f7, the soft spot, and the queen also looks at b7. Whenever Black develops the c8-bishop early (...Bg4), check Qb3.',
+        },
+        {
+          san: 'Qd7',
+          why: 'Black defends f7 along the seventh rank, and gives up b7.',
+        },
+        {
+          san: 'Qxb7',
+          why: 'Take the pawn.',
+        },
+        {
+          san: 'Rb8',
+          why: 'The rook chases your queen.',
+        },
+        {
+          san: 'Qa6',
+          why: 'The queen is safe on a6. You are a pawn up.',
+        },
+      ],
+      plan: 'You are a clean pawn up. Black will probably play ...Bxf3 to spoil your kingside pawns: take back with gxf3, it is fine. Then d3 or d4, develop, and bring the queen home before it gets trapped.',
+    },
+    {
+      id: 'qb3-mate',
+      name: '5...Bxf3?? A mate in two on f7',
+      kind: 'trap',
+      from: { line: 'qb3', ply: 9 },
+      moves: [
+        {
+          san: 'Bxf3',
+          mistake: true,
+          why: 'Black takes your knight, expecting gxf3. It loses at once.',
+        },
+        {
+          san: 'Bxf7+',
+          why: 'Check. The king can\'t take: your queen defends the bishop along the diagonal.',
+          ideas: ['f7'],
+          marks: ['b3f7', 'f7'],
+        },
+        {
+          san: 'Ke7',
+          why: 'Forced to e7 or d7, and both lose the same way.',
+        },
+        {
+          san: 'Qe6#',
+          why: 'Checkmate. The queen is defended by the bishop, and Black\'s own pieces block the king.',
+          marks: ['f7e6'],
+        },
+      ],
+      plan: 'Remember the picture: queen and bishop on the same diagonal, f7 broken, and the queen landing on e6 next to the king. It comes up again and again in 1.e4 e5 games.',
+    },
+    {
+      id: 'qb3-na5',
+      name: '5...Na5: Black hits queen and bishop',
+      kind: 'branch',
+      from: { line: 'qb3', ply: 9 },
+      moves: [
+        {
+          san: 'Na5',
+          why: 'The best try: the knight attacks your queen and your bishop at once.',
+          marks: ['a5b3:red', 'a5c4:red'],
+        },
+        {
+          san: 'Bxf7+',
+          why: 'Save the bishop with check, and take a pawn on the way. Black\'s king can\'t take: your queen defends f7.',
+          ideas: ['f7', 'tempo'],
+          marks: ['b3f7'],
+        },
+        {
+          san: 'Ke7',
+          why: 'The king has to move.',
+        },
+        {
+          san: 'Qa4',
+          why: 'Now the queen steps away and attacks the a5-knight. Black can take your bishop, and you take the knight.',
+          marks: ['a4a5'],
+        },
+        {
+          san: 'Kxf7',
+          why: 'Black takes the bishop.',
+        },
+        {
+          san: 'Qxa5',
+          why: 'And you take the knight. Material: you are a pawn up, and Black\'s king stands on f7, unable to castle.',
+        },
+      ],
+      plan: 'A pawn up and the safer king. Bring the queen back to the centre, castle, and play d4. A good example of how a check (Bxf7+) buys you the time to deal with a double attack.',
+    },
+    {
+      id: 'f6',
+      name: '3...f6? Defending e5 with the f-pawn',
+      kind: 'branch',
+      from: { line: 'main', ply: 5 },
+      moves: [
+        {
+          san: 'f6',
+          mistake: true,
+          why: 'A common beginner habit: protect e5 with a pawn. But f7 has moved, so your c4-bishop now hits g8: Black can\'t castle kingside while it stays there. And the knight has lost its best square, f6.',
+          ideas: ['f7', 'castle'],
+          marks: ['c4g8', 'g8'],
+          deeper:
+            'A king can\'t castle across or onto a square attacked by an enemy piece. With the f-pawn gone from f7, the a2–g8 diagonal is open and your bishop controls g8. One pawn move has made Black\'s king a long-term resident of the centre.',
+        },
+        {
+          san: 'd4',
+          why: 'Open the centre while Black\'s king is stuck there. Open lines favour the side whose king is safe.',
+          ideas: ['center', 'castle'],
+          marks: ['d4e5'],
+        },
+        {
+          san: 'd6',
+          why: 'Black holds e5 once more.',
+        },
+        {
+          san: 'O-O',
+          why: 'Your king is safe; Black\'s still has nowhere to go.',
+          ideas: ['castle'],
+        },
+        {
+          san: 'g6',
+          why: 'Black wants to castle "by hand" or bring the bishop to h6. It takes many moves.',
+        },
+        {
+          san: 'h3',
+          why: 'A calm move: it takes g4 from Black\'s bishop and knight. You have time; Black has nothing to do with it.',
+          ideas: ['prophylaxis'],
+          marks: ['h3g4'],
+        },
+      ],
+      plan: 'The engine gives you a clear plus (+1.6) without any tactics. Develop (Nc3, Be3), keep your bishop on the a2–g8 diagonal as long as it is useful, and open the centre (dxe5 or d5) when your pieces are ready. Black\'s king is the target.',
     },
     {
       id: 'hungarian',
