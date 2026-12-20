@@ -46,6 +46,11 @@ function render(el: HTMLElement, fen: string, s: Score | null) {
   el.title = 'The engine\'s evaluation: + means White is better, − means Black is better. 1.0 is about one pawn.';
 }
 
+/** Shows a stored evaluation (White's point of view), e.g. from a game review. */
+export function showWhiteScore(el: HTMLElement | null, fen: string, s: Score) {
+  if (el) render(el, fen, forWhite(s, fen)); // flipping twice is a no-op, so this turns White's view into the mover's
+}
+
 /**
  * Shows the evaluation of `fen` in `el`. Fast stepping only analyses the position you stop on.
  * Pass `hidden` to blank it (e.g. while you are guessing moves).

@@ -5,7 +5,7 @@
 //   npm start            (build + serve on port 8080)
 //   PORT=9000 npm start
 import { createServer } from 'node:http';
-import { createReadStream, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync, appendFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync, appendFileSync } from 'node:fs';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { extname, join, normalize, resolve } from 'node:path';
 import { networkInterfaces } from 'node:os';
@@ -102,6 +102,28 @@ createServer((req, res) => {
     }
     res.writeHead(405);
     return res.end();
+  }
+
+  // The coach's files (game reviews, the profile, answers to notes), written by Claude in the
+  // chat into data/coach/. Read-only for the app.
+  if (url.pathname === '/api/coach') {
+    const dir = join(DATA, 'coach');
+    const read = (f, fallback) => {
+      try {
+        return JSON.parse(readFileSync(join(dir, f), 'utf8'));
+      } catch {
+        return fallback;
+      }
+    };
+    const games = existsSync(join(dir, 'games'))
+      ? readdirSync(join(dir, 'games'))
+          .filter((f) => f.endsWith('.json'))
+          .map((f) => read(join('games', f), null))
+          .filter(Boolean)
+          .sort((x, y) => (y.date ?? '').localeCompare(x.date ?? '') || String(y.id).localeCompare(String(x.id))) // newest first
+      : [];
+    res.writeHead(200, { 'content-type': TYPES['.json'], 'cache-control': 'no-store' });
+    return res.end(JSON.stringify({ games, profile: read('profile.json', null), noteReviews: read('note-reviews.json', {}) }));
   }
 
   if (url.pathname === '/api/log') {

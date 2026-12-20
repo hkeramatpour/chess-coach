@@ -14,6 +14,10 @@ The second mode is **Openings**. The openings list is grouped into "You play Whi
 - **Master games**: real games by strong players, annotated move by move. You can guess the winner's moves.
 - **Train**: key positions to solve, "Play the lines" (guess your moves first; the engine judges any move you try), and Explore (play any move; the engine says what it does and plays out the punishment step by step).
 
+Every opening page also has a **📋 Overview** button (key O) that opens the cheat sheet and the opening card over the page without losing your place, and a **✎ Note** button (key N). A note saves your words with the position on the board and the arrows you drew. The opening's **My notes** section lists them with Claude's answers (✓ correct, ~ partly, ✗ not quite, plus a comment), and you can reply. In Explore a green **engine arrow** shows the best move for the side to move; it has an on/off switch.
+
+The third part is **My games**: your own games against people on chess.com, reviewed by Claude. Each review has the story of the game, the key moments, what went well and what didn't, and a comment on every move (for the opponent's moves, what they were probably thinking), on a board with an evaluation and clock graph. Above the list, a profile sums up your strengths and weaknesses across all reviewed games.
+
 Lines open on one shared study board, with a move tree beside it that shows the current line and the branches near the current move; hover a move to preview it. The **Home** page shows today's Fast move session, where you are in your opening, and the key positions still to solve. Pages have their own addresses (`#/o/italian/traps`, …), so the back button and bookmarks work.
 
 ## Opening lessons
@@ -29,6 +33,20 @@ npm run check-openings -- italian --engine --lines keyPositions   # only the key
 node --experimental-strip-types scripts/probe-line.ts "e4 e5 Nf3 Nc6 Bc4"   # eval and best move after each move
 ```
 
+## Game reviews and note answers
+
+Reviews and answers are written by Claude in the chat, not by the app. They live on the server in `data/coach/` (private, like the rest of `data/`, so never committed) and the app reads them from `/api/coach`:
+
+- `data/coach/games/<id>.json`: one review per game, in the `GameReview` format of `src/coach/types.ts`.
+- `data/coach/profile.json`: the strengths-and-weaknesses profile (`Profile`).
+- `data/coach/note-reviews.json`: answers to notes, by note id (`NoteReview[]`). The notes themselves are part of the synced progress (`cc.notes` in `data/state.json`).
+
+To review new games, first let Stockfish go through them; this writes review skeletons (numbers filled in, words empty) and readable tables to `data/coach/raw/`:
+
+```bash
+node --experimental-strip-types scripts/analyse-games.ts <chess.com username> [outDir] [--depth 18] [--only id1,id2]
+```
+
 ## Files
 
 - `src/fastmove.ts`: sorts positions into kinds and judges a move
@@ -36,4 +54,5 @@ node --experimental-strip-types scripts/probe-line.ts "e4 e5 Nf3 Nc6 Bc4"   # ev
 - `src/path.ts`: stages and pass marks
 - `src/mygames.ts`: chess.com import and background analysis
 - `src/openings/`: opening lessons and the ideas library, and the screens: `pages.ts` (routes and section pages), `study.ts` (the study board), `train.ts` (key positions and Explore), `tree.ts` (the move tree), `sections.ts` (cards and the path), `store.ts` (progress). Every opening must have `mistakes`, `defences`, `trapsToAvoid`, a `cheatSheet`, `keyPositions` and `modelGames` (with a source); the checker enforces it.
-- `server.mjs`: static server, access key, log endpoint, chess.com proxy
+- `src/coach/`: notes (`notes.ts`), My games (`games.ts`), the data format (`types.ts`), loading the coach's files (`data.ts`), and `spot.ts` (which position a board page is showing, for notes)
+- `server.mjs`: static server, access key, log endpoint, chess.com proxy, `/api/coach`

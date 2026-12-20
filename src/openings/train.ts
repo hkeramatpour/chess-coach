@@ -7,6 +7,7 @@ import type { Analysis, Engine } from '../engine.ts';
 import type { Shape } from '../fastmove.ts';
 import { logEvent } from '../log.ts';
 import { showEval } from './evalchip.ts';
+import { setSpot } from '../coach/spot.ts';
 import { lineById, resolve } from './model.ts';
 import { progressOf, saveProgress } from './store.ts';
 import type { KeyPosition, Opening } from './types.ts';
@@ -166,6 +167,21 @@ export function mountExplore(el: HTMLElement, o: ExploreOptions) {
   });
   document.getElementById('xlast')!.addEventListener('click', nav(() => (ex!.replay ? (ex!.replay.i = ex!.replay.moves.length) : (ex!.at = ex!.nodes.length - 1))));
   logEvent('explore_open', { opening: o.op.id, fen: o.fen, san: o.san ?? null });
+  const mine = ex;
+  setSpot(() => {
+    if (ex !== mine || !ex) return null;
+    const node = ex.nodes[ex.at];
+    const m = node.move;
+    const label = m ? `Explore, after ${m.before.split(' ')[5]}${m.color === 'w' ? '.' : '...'}${m.san}` : 'Explore, start position';
+    return {
+      fen: node.fen,
+      label,
+      route: `#/o/${o.op.id}/train/explore?fen=${encodeURIComponent(node.fen)}`,
+      orientation: o.op.side,
+      arrows: ex.board.drawn(),
+      lastMove: m ? m.from + m.to : undefined,
+    };
+  });
   if (o.san) {
     const c = new Chess(o.fen);
     try {
@@ -180,6 +196,7 @@ export function mountExplore(el: HTMLElement, o: ExploreOptions) {
 }
 
 export function unmountExplore() {
+  if (ex) setSpot(null);
   ex = null;
 }
 
@@ -394,10 +411,25 @@ export function mountQuiz(el: HTMLElement, o: QuizOptions) {
       </div>
     </div>`;
   quiz = { o, board: new Board(document.getElementById('qboard')!), queue: order(o.op), i: 0, answered: false };
+  const mine = quiz;
+  setSpot(() => {
+    if (quiz !== mine || !quiz) return null;
+    const k = quiz.queue[quiz.i];
+    const { fen, last } = fenOf(o.op, k);
+    return {
+      fen,
+      label: `Key position: ${k.question}`,
+      route: `#/o/${o.op.id}/line/${k.at.line}?ply=${k.at.ply}&from=train`,
+      orientation: o.op.side,
+      arrows: quiz.board.drawn(),
+      lastMove: last ? last[0] + last[1] : undefined,
+    };
+  });
   showQuiz();
 }
 
 export function unmountQuiz() {
+  if (quiz) setSpot(null);
   quiz = null;
 }
 

@@ -11,6 +11,7 @@ import { logEvent } from '../log.ts';
 import { annot, lineById, moveNumber, resolve, sideOf, type Step } from './model.ts';
 import { progressOf, saveProgress } from './store.ts';
 import { renderTree, resetTree } from './tree.ts';
+import { moveLabel, setSpot } from '../coach/spot.ts';
 import type { ModelGame, Opening } from './types.ts';
 import { bindIdeas, esc, ideaChips, marksToShapes, paras } from './ui.ts';
 
@@ -120,10 +121,24 @@ export function mountStudy(el: HTMLElement, o: StudyOptions) {
     logEvent('opening_explore_from', { opening: o.op.id, ply: s.ply });
     o.onExplore(fenAt(s.ply));
   });
+  setSpot(() => {
+    if (st !== s) return null;
+    const prev = s.ply > 0 ? s.steps[s.ply - 1] : null;
+    const where = s.source.kind === 'line' ? lineById(o.op, s.source.lineId).name : `${s.source.game.white} – ${s.source.game.black}, ${s.source.game.year}`;
+    return {
+      fen: fenAt(s.ply),
+      label: `${where}, ${prev ? `after ${moveLabel(s.ply, prev.san)}` : 'start'}`,
+      route: location.hash,
+      orientation: o.op.side,
+      arrows: s.board.drawn(),
+      lastMove: prev ? prev.from + prev.to : undefined,
+    };
+  });
   draw(true);
 }
 
 export function unmountStudy() {
+  if (st) setSpot(null);
   st = null;
   resetTree();
 }
