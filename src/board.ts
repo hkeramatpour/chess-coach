@@ -21,7 +21,7 @@ export class Board {
       movable: { free: false, showDests: true },
       draggable: { enabled: true, showGhost: true },
       premovable: { enabled: false },
-      drawable: { enabled: false, visible: true },
+      drawable: { enabled: true, visible: true }, // right-click and drag draws your own arrows
       blockTouchScroll: true,
     });
     // Chessground caches where the board is on screen and misses some layout shifts on
@@ -60,6 +60,7 @@ export class Board {
     // Arrows from the previous position sometimes survived chessground's incremental redraw:
     // clear them and rebuild the board from scratch for every new position.
     this.api.setAutoShapes([]);
+    this.api.setShapes([]); // and the arrows you drew yourself
     this.api.redrawAll();
   }
 
@@ -73,6 +74,7 @@ export class Board {
       lastMove: lastMove as Key[] | undefined,
       movable: { color: undefined, dests: new Map() },
     });
+    this.api.setShapes([]);
   }
 
   freeze() {
@@ -81,6 +83,9 @@ export class Board {
 
   shapes(shapes: Shape[]) {
     this.api.setAutoShapes(shapes.map((s) => ({ orig: s.orig as Key, dest: s.dest as Key | undefined, brush: s.brush })));
+    // Draw now: after show() rebuilt the board, a redraw already queued for the old board
+    // would otherwise mark these arrows as drawn on the old (hidden) layer, and they'd never appear.
+    this.api.state.dom.redrawNow();
   }
 
   private dests(): Map<Key, Key[]> {

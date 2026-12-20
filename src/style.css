@@ -1713,3 +1713,47 @@ ol.punish li.cur {
     grid-template-columns: minmax(0, 1fr) 460px;
   }
 }
+
+/* colour words that match the arrows on the board */
+.key-red {
+  color: #b3261e;
+  font-weight: 700;
+}
+.key-blue {
+  color: #1f5fbf;
+  font-weight: 700;
+}
+
+/* the engine's evaluation, next to the move controls */
+.evalchip {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 30px;
+  font-size: 0.9rem;
+  cursor: help;
+}
+.evalchip[hidden] {
+  display: none;
+}
+.ev-num {
+  min-width: 3.4em;
+  padding: 0.15rem 0.5rem;
+  border-radius: 6px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--line);
+}
+.ev-white {
+  background: #fff;
+  color: #1c1c1c;
+}
+.ev-black {
+  background: #2b2b2b;
+  color: #fff;
+  border-color: #2b2b2b;
+}
+.ev-equal {
+  background: var(--card);
+  color: var(--muted);
+}

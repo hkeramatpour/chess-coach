@@ -5,6 +5,7 @@ import { Chess } from 'chess.js';
 import { Board } from '../board.ts';
 import { winPct } from '../chesslib.ts';
 import type { Engine } from '../engine.ts';
+import { showEval } from './evalchip.ts';
 import type { Shape } from '../fastmove.ts';
 import { logEvent } from '../log.ts';
 import { lineById, moveNumber, resolve, sideOf, type Step } from './model.ts';
@@ -75,6 +76,7 @@ export function mountStudy(el: HTMLElement, o: StudyOptions) {
           <button id="next" class="primary" aria-label="Forward">▶</button>
           <button id="last" aria-label="End">▶|</button>
         </div>
+        <div id="evalchip" class="evalchip"></div>
         ${
           isGame
             ? `<div class="tree-card"><div class="tree-head"><span>Moves</span></div><div id="gmoves" class="gmoves"></div></div>`
@@ -194,6 +196,7 @@ function drawBoard(fresh = false) {
 function draw(fresh = false) {
   const s = st!;
   drawBoard(fresh);
+  void showEval(document.getElementById('evalchip'), fenAt(s.ply), s.o.engine, s.o.engineReady, s.guess);
   setText('count', `${s.ply} / ${s.steps.length}`);
   disable('prev', s.ply === 0);
   disable('first', s.ply === 0);

@@ -6,6 +6,7 @@ import { NAME, VALUE, colorName, material, other, pointsText, squareSafety, uciT
 import type { Analysis, Engine } from '../engine.ts';
 import type { Shape } from '../fastmove.ts';
 import { logEvent } from '../log.ts';
+import { showEval } from './evalchip.ts';
 import { lineById, resolve } from './model.ts';
 import { progressOf, saveProgress } from './store.ts';
 import type { KeyPosition, Opening } from './types.ts';
@@ -95,6 +96,8 @@ interface ExploreNode {
   fen: string;
   move?: Move;
   verdict?: string; // html, filled in when the engine has judged the move
+  /** The engine's choice instead of this move (uci), when it differs. */
+  best?: string;
 }
 
 export interface ExploreOptions extends EngineCtx {
@@ -125,6 +128,7 @@ export function mountExplore(el: HTMLElement, o: ExploreOptions) {
           <button id="xnext" aria-label="Forward">▶</button>
           <button id="xlast" aria-label="End">▶|</button>
         </div>
+        <div id="evalchip" class="evalchip"></div>
         <div id="xmoves" class="xmoves"></div>
         <div id="xnote"></div>
       </div>
@@ -179,9 +183,10 @@ async function playExplore(m: Move) {
   node.verdict = `<div class="verdict ${cls}">
       <div class="headline">${head}</div>
       ${loss >= 5 ? `<p>${esc(reasonFor(m.before, m, reply))}</p>` : ''}
-      ${!isBest ? `<p class="small">The engine's choice: <b>${esc(bestSan)}</b> (blue arrow on the board before your move).</p>` : ''}
+      ${!isBest ? `<p class="small">The engine's choice: <b>${esc(bestSan)}</b>. <button class="chip" id="compare">Compare on the board</button></p>` : ''}
       ${loss >= 5 && reply ? `<button class="primary" id="punish">Show the punishment</button>` : ''}
     </div>`;
+  if (!isBest) node.best = best.lines[0].pv[0];
   logEvent('explore_move', { opening: x.o.op.id, san: m.san, loss: Math.round(loss), best: bestSan });
   if (x.nodes[x.at] === node) drawExplore();
 }
@@ -196,6 +201,7 @@ function drawExplore() {
     for (const m of r.moves.slice(0, r.i)) c.move(m.san);
     const last = r.i > 0 ? r.moves[r.i - 1] : null;
     x.board.showStatic(c.fen(), last ? [last.from as Square, last.to as Square] : undefined);
+    void showEval(document.getElementById('evalchip'), c.fen(), x.o.engine, x.o.engineReady);
     const next = r.moves[r.i];
     x.board.shapes(next ? [{ orig: next.from, dest: next.to, brush: 'blue' } as Shape] : []);
     text('xcount', `${r.i} / ${r.moves.length}`);
@@ -218,14 +224,22 @@ function drawExplore() {
     return;
   }
   const lastMove = node.move ? ([node.move.from, node.move.to] as [Square, Square]) : undefined;
+  void showEval(document.getElementById('evalchip'), node.fen, x.o.engine, x.o.engineReady);
   x.board.show(node.fen, { lastMove, orientation: x.o.op.side, interactive: !new Chess(node.fen).isGameOver(), onMove: (m) => void playExplore(m) });
   text('xcount', `${x.at} / ${x.nodes.length - 1}`);
   setDisabled(x.at === 0, x.at === x.nodes.length - 1);
   drawMoves();
   const turn = colorName(new Chess(node.fen).turn());
+  // Stepped back before a judged move that wasn't the engine's choice: show both moves.
+  const next = x.nodes[x.at + 1];
+  const compare = next?.move && next.best ? { mine: next.move, best: next.best } : null;
   html(
     'xnote',
-    `${node.move ? node.verdict ?? `<div class="note"><p class="muted">Checking ${esc(node.move.san)} with the engine…</p></div>` : ''}
+    `${
+      compare
+        ? `<div class="note"><p><span class="key-red">Red</span>: your move <b>${esc(compare.mine.san)}</b>. <span class="key-blue">Blue</span>: the engine's choice <b>${esc(sanOf(node.fen, compare.best))}</b>.</p><p class="small muted">Press ▶ to go back to your move.</p></div>`
+        : ''
+    }${node.move ? node.verdict ?? `<div class="note"><p class="muted">Checking ${esc(node.move.san)} with the engine…</p></div>` : ''}
      <div class="note">
        <p class="small">${turn} to move: play any move on the board and the engine judges it. Try the moves you would really consider, good or bad.</p>
        ${x.at > 0 ? '<button id="xreset" class="chip">Start over</button>' : ''}
@@ -237,12 +251,18 @@ function drawExplore() {
     drawExplore();
   });
   document.getElementById('punish')?.addEventListener('click', () => void showPunishment());
-  // the engine's choice before the move, as a blue arrow
-  if (node.move && node.verdict) {
-    const best = cache.get(`14|${node.move.before}`);
-    const uci = best?.lines[0].pv[0];
-    if (uci && sanOf(node.move.before, uci) !== node.move.san) x.board.shapes([{ orig: uci.slice(0, 2), dest: uci.slice(2, 4), brush: 'blue' } as Shape]);
-  }
+  document.getElementById('compare')?.addEventListener('click', () => {
+    x.at = Math.max(0, x.at - 1);
+    drawExplore();
+  });
+  x.board.shapes(
+    compare
+      ? [
+          { orig: compare.mine.from, dest: compare.mine.to, brush: 'red' } as Shape,
+          { orig: compare.best.slice(0, 2), dest: compare.best.slice(2, 4), brush: 'blue' } as Shape,
+        ]
+      : [],
+  );
 }
 
 async function showPunishment() {
@@ -282,6 +302,16 @@ function drawMoves() {
     }),
   );
 }
+
+// ← and → step through the moves (and the punishment replay), Home and End jump.
+document.addEventListener('keydown', (e) => {
+  if (!ex || !document.getElementById('explore-root') || (e.target as HTMLElement)?.tagName === 'INPUT') return;
+  const id = ({ ArrowLeft: 'xprev', ArrowRight: 'xnext', Home: 'xfirst', End: 'xlast' } as Record<string, string>)[e.key];
+  const b = id ? (document.getElementById(id) as HTMLButtonElement | null) : null;
+  if (!b || b.disabled) return;
+  e.preventDefault();
+  b.click();
+});
 
 function setDisabled(atStart: boolean, atEnd: boolean) {
   for (const [id, off] of [['xfirst', atStart], ['xprev', atStart], ['xnext', atEnd], ['xlast', atEnd]] as const)
