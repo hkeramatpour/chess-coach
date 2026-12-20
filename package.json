@@ -1,0 +1,39 @@
+{
+  "name": "chess-coach",
+  "version": "1.0.0",
+  "description": "Play chess against an engine with a coach that pauses on your mistakes so you can reflect, find the refutation, and retry.",
+  "scripts": {
+    "predev": "node scripts/copy-engine.mjs",
+    "dev": "vite",
+    "prebuild": "node scripts/copy-engine.mjs",
+    "build": "vite build",
+    "start": "npm run build && node server.mjs",
+    "serve": "node server.mjs",
+    "typecheck": "tsc --noEmit",
+    "generate-positions": "node --experimental-strip-types scripts/generate-positions.ts"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hkeramatpour/chess-coach.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "GPL-3.0-or-later",
+  "bugs": {
+    "url": "https://github.com/hkeramatpour/chess-coach/issues"
+  },
+  "homepage": "https://github.com/hkeramatpour/chess-coach#readme",
+  "dependencies": {
+    "@lichess-org/chessground": "^10.1.1",
+    "chess.js": "^1.4.0",
+    "stockfish": "^19.0.2"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "qrcode": "^1.5.4",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4"
+  },
+  "type": "module",
+  "private": true
+}

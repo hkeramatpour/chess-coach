@@ -1,0 +1,119 @@
+// Thin wrapper around chessground (the lichess board): tap or drag to move, arrows for feedback.
+import { Chessground } from '@lichess-org/chessground';
+import type { Api } from '@lichess-org/chessground/api';
+import type { Key } from '@lichess-org/chessground/types';
+import { Chess, type Move, type Square } from 'chess.js';
+import type { Shape } from './fastmove.ts';
+import '@lichess-org/chessground/assets/chessground.base.css';
+import '@lichess-org/chessground/assets/chessground.brown.css';
+import '@lichess-org/chessground/assets/chessground.cburnett.css';
+
+export class Board {
+  readonly api: Api;
+  private onMove: ((m: Move) => void) | null = null;
+  private chess = new Chess();
+
+  constructor(el: HTMLElement) {
+    this.api = Chessground(el, {
+      coordinates: true,
+      animation: { enabled: true, duration: 180 },
+      highlight: { lastMove: true, check: true },
+      movable: { free: false, showDests: true },
+      draggable: { enabled: true, showGhost: true },
+      premovable: { enabled: false },
+      drawable: { enabled: false, visible: true },
+      blockTouchScroll: true,
+    });
+    // Chessground caches where the board is on screen and misses some layout shifts on
+    // phones, which makes taps land on the wrong square. Re-measure on every touch/click.
+    const refresh = () => this.api.state.dom.bounds.clear();
+    el.addEventListener('touchstart', refresh, { capture: true, passive: true });
+    el.addEventListener('mousedown', refresh, { capture: true });
+  }
+
+  /** Show a position and (optionally) let the side to move play one move. */
+  show(fen: string, opts: { lastMove?: [Square, Square]; interactive: boolean; onMove?: (m: Move) => void }) {
+    this.chess = new Chess(fen);
+    this.onMove = opts.onMove ?? null;
+    const color = this.chess.turn() === 'w' ? 'white' : 'black';
+    // A new position is unrelated to the previous one: no sliding pieces, no leftover selection.
+    this.api.selectSquare(null);
+    this.api.cancelMove();
+    this.api.set({ animation: { enabled: false } });
+    this.api.set({
+      fen,
+      selected: undefined,
+      orientation: color,
+      turnColor: color,
+      check: this.chess.inCheck(),
+      lastMove: opts.lastMove as Key[] | undefined,
+      movable: {
+        color: opts.interactive ? color : undefined,
+        dests: opts.interactive ? this.dests() : new Map(),
+        events: { after: (orig, dest) => this.handleMove(orig as Square, dest as Square) },
+      },
+    });
+    this.api.set({ animation: { enabled: true } });
+    // Arrows from the previous position sometimes survived chessground's incremental redraw:
+    // clear them and rebuild the board from scratch for every new position.
+    this.api.setAutoShapes([]);
+    this.api.redrawAll();
+  }
+
+  /** Display a position without changing orientation (used while playing through a line). */
+  showStatic(fen: string, lastMove?: [Square, Square]) {
+    const c = new Chess(fen);
+    this.api.set({
+      fen,
+      turnColor: c.turn() === 'w' ? 'white' : 'black',
+      check: c.inCheck(),
+      lastMove: lastMove as Key[] | undefined,
+      movable: { color: undefined, dests: new Map() },
+    });
+  }
+
+  freeze() {
+    this.api.set({ movable: { color: undefined, dests: new Map() } });
+  }
+
+  shapes(shapes: Shape[]) {
+    this.api.setAutoShapes(shapes.map((s) => ({ orig: s.orig as Key, dest: s.dest as Key | undefined, brush: s.brush })));
+  }
+
+  private dests(): Map<Key, Key[]> {
+    const map = new Map<Key, Key[]>();
+    for (const m of this.chess.moves({ verbose: true })) {
+      const list = map.get(m.from as Key) ?? [];
+      if (!list.includes(m.to as Key)) list.push(m.to as Key);
+      map.set(m.from as Key, list);
+    }
+    return map;
+  }
+
+  private handleMove(from: Square, to: Square) {
+    let move: Move | null = null;
+    try {
+      move = this.chess.move({ from, to, promotion: 'q' }); // always promote to a queen
+    } catch {
+      // Castling can also be done by moving the king onto its own rook.
+      const piece = this.chess.get(from);
+      if (piece?.type === 'k') {
+        const side = to.charCodeAt(0) > from.charCodeAt(0) ? 'O-O' : 'O-O-O';
+        try {
+          move = this.chess.move(side);
+        } catch {
+          move = null;
+        }
+      }
+    }
+    if (!move) {
+      // Not a legal move after all: put the pieces back.
+      this.api.set({ fen: this.chess.fen(), movable: { dests: this.dests() } });
+      return;
+    }
+    // Castling / en passant / promotion change more than the dragged piece: resync the board.
+    this.api.set({ fen: this.chess.fen(), lastMove: [from as Key, to as Key], check: this.chess.inCheck() });
+    this.freeze();
+    this.onMove?.(move);
+  }
+}

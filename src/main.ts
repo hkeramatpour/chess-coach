@@ -1,0 +1,843 @@
+import './style.css';
+import { Chess, type Move, type Square } from 'chess.js';
+import { Board } from './board.ts';
+import { Engine, workerTransport } from './engine.ts';
+import { colorName, lineToSan, uciToMove } from './chesslib.ts';
+import {
+  CATEGORY_LABEL,
+  TAG_LABEL,
+  gradeMove,
+  type AfterAnalysis,
+  type Category,
+  type DrillPosition,
+  type Verdict,
+} from './fastmove.ts';
+import { GameAnalyzer, importGames } from './mygames.ts';
+import { buildSession, loadPool, poolIfLoaded, poolStats, type QueuedItem } from './pool.ts';
+import { store, type Attempt } from './store.ts';
+import { logEvent } from './log.ts';
+import { pullState } from './sync.ts';
+import { DESTINATION, evaluatePath, type StageStatus } from './path.ts';
+
+
+const ENGINE_URL = import.meta.env.BASE_URL + 'stockfish/stockfish-19-lite-single.js';
+const app = document.getElementById('app')!;
+
+// One engine judges your moves; a second one analyses your imported games in the background.
+const judge = new Engine(workerTransport(ENGINE_URL));
+const background = new Engine(workerTransport(ENGINE_URL));
+const judgeReady = judge.init({ Hash: 32 });
+const analyzer = new GameAnalyzer(background);
+analyzer.onProgress = () => updateAnalysisBadge();
+let currentView: View | null = null;
+
+type View = 'home' | 'session' | 'progress' | 'settings';
+
+// Any unexpected error goes to the log (so we can see it in the chat) and on screen.
+function reportError(message: string, stack?: string) {
+  logEvent('error', { message, stack: stack?.slice(0, 1500), view: currentView });
+  let box = document.getElementById('errorbox');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'errorbox';
+    box.style.cssText =
+      'position:fixed;left:8px;right:8px;bottom:8px;z-index:99;background:#5a1f1f;color:#fff;padding:12px;border-radius:8px;font:14px system-ui,sans-serif';
+    document.body.append(box);
+  }
+  box.innerHTML = `Something went wrong: ${esc(message)}<br><button onclick="location.reload()" style="margin-top:8px">Reload</button>`;
+}
+window.addEventListener('error', (e) => reportError(e.message, e.error?.stack));
+window.addEventListener('unhandledrejection', (e) =>
+  reportError(String(e.reason?.message ?? e.reason), e.reason?.stack),
+);
+
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+const fmtSec = (ms: number) => (ms / 1000).toFixed(ms < 10000 ? 1 : 0) + 's';
+const median = (xs: number[]) => {
+  if (!xs.length) return 0;
+  const s = [...xs].sort((a, b) => a - b);
+  return s[Math.floor(s.length / 2)];
+};
+
+function shell(view: View, body: string) {
+  app.innerHTML = `
+    <header class="top">
+      <button class="brand" data-nav="home">♞ Chess Coach</button>
+      <nav>
+        <button data-nav="home" class="${view === 'home' || view === 'session' ? 'on' : ''}">Practice</button>
+        <button data-nav="progress" class="${view === 'progress' ? 'on' : ''}">Progress</button>
+        <button data-nav="settings" class="${view === 'settings' ? 'on' : ''}">Settings</button>
+      </nav>
+    </header>
+    <main class="view-${view}">${body}</main>`;
+  app.querySelectorAll<HTMLButtonElement>('[data-nav]').forEach((b) =>
+    b.addEventListener('click', () => {
+      if (session && !confirm('Leave this session? Answers so far are kept.')) return;
+      endSession(false);
+      go(b.dataset.nav as View);
+    }),
+  );
+}
+
+function go(view: View) {
+  window.scrollTo(0, 0);
+  currentView = view;
+  if (view === 'home') renderHome();
+  else if (view === 'progress') renderProgress();
+  else if (view === 'settings') renderSettings();
+}
+
+// ---------------------------------------------------------------- Home
+
+function renderHome() {
+  // Draw at once; the positions may still be downloading on a slow connection.
+  const pool = poolIfLoaded();
+  if (!pool) {
+    loadPool().then(
+      () => currentView === 'home' && !session && renderHome(),
+      (e) => {
+        logEvent('error', { where: 'loadPool', message: String((e as Error)?.message ?? e) });
+        const btn = document.getElementById('start') as HTMLButtonElement | null;
+        if (btn && currentView === 'home') {
+          btn.disabled = false;
+          btn.textContent = "Couldn't load positions · tap to retry";
+          btn.onclick = () => renderHome();
+        }
+      },
+    );
+  }
+  const settings = store.settings();
+  const { unseen, total } = pool ? poolStats(pool) : { unseen: '…', total: '…' };
+  const due = Object.values(store.reviews()).filter((r) => r.due <= Date.now()).length;
+  const mine = store.myGames();
+  shell(
+    'home',
+    `
+    <section class="hero">
+      <h1>Fast move</h1>
+      <p>A position from a real game. It's your move: play what you'd play in a game, within ${
+        settings.seconds ? settings.seconds + ' seconds' : 'your own time'
+      }.</p>
+      <p class="muted">You won't be told what's going on. There may be a chance for you, a threat against you, or nothing at all, just like in a game.</p>
+      <button class="primary big" id="start" ${pool ? '' : 'disabled'}>${
+        pool ? `Start · ${settings.sessionLength} positions` : 'Loading positions…'
+      }</button>
+    </section>
+    <section class="facts">
+      <div><b>${due}</b><span>misses due for review</span></div>
+      <div><b>${unseen}</b><span>new positions (of ${total})</span></div>
+      <div><b>${mine.positions.length}</b><span>from your games${
+        mine.pending.length ? ` · <em id="badge">analysing ${mine.pending.length} more</em>` : ''
+      }</span></div>
+    </section>
+    ${pathCard()}
+    ${
+      mine.username
+        ? ''
+        : `<p class="muted center">Tip: add your chess.com username in <a href="#" data-nav-link="settings">Settings</a> to practise moments from your own games.</p>`
+    }`,
+  );
+  if (pool) document.getElementById('start')!.addEventListener('click', () => startSession(pool));
+  bind('clock10', () => {
+    store.saveSettings({ ...store.settings(), seconds: 10 });
+    logEvent('settings', { seconds: 10, reason: 'stage 3' });
+    renderHome();
+  });
+  app.querySelector('[data-nav-link]')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    go('settings');
+  });
+}
+
+function pathCard(): string {
+  const { stages, newlyPassed } = evaluatePath(store.attempts());
+  for (const id of newlyPassed) logEvent('milestone', { stage: id });
+  const current = stages.find((s) => !s.passed && !s.locked);
+  const speedReady = stages[0].passed && stages[1].passed && store.settings().seconds !== 10 && !stages[2].passed;
+  return `
+    <section class="card path">
+      <h2>Your path</h2>
+      <p class="destination"><span class="muted small">Destination</span><br>${esc(DESTINATION)}</p>
+      ${stages.map((s) => stageRow(s, s === current)).join('')}
+      ${speedReady ? '<button class="primary" id="clock10">Stages 1 and 2 passed: switch to the 10-second clock</button>' : ''}
+    </section>`;
+}
+
+function stageRow(s: StageStatus, isCurrent: boolean): string {
+  const state = s.passed ? 'passed' : s.locked ? 'locked' : isCurrent ? 'current' : 'open';
+  const icon = s.passed ? '✓' : s.locked ? '○' : '→';
+  const value =
+    s.id === 'next'
+      ? ''
+      : s.value === null
+        ? `<span class="muted small">${s.sample}/${s.needed} answers so far</span>`
+        : `<span class="small"><b>${Math.round(s.value)}%</b> now · pass at ${s.target}%${s.extra ? ` · ${esc(s.extra)}` : ''}</span>`;
+  const bar =
+    s.id === 'next' || s.locked
+      ? ''
+      : `<div class="bar target" style="--target:${s.target}%"><div style="width:${s.value === null ? (100 * s.sample) / Math.max(1, s.needed) : s.value}%" class="${
+          s.value === null ? 'warming' : ''
+        }"></div></div>`;
+  return `<div class="stage ${state}">
+      <div class="stage-head"><span class="stage-icon">${icon}</span><b>${esc(s.title)}</b></div>
+      <div class="stage-body">
+        <p class="small">${esc(s.goal)}</p>
+        ${bar}
+        ${value}
+        ${isCurrent ? `<p class="muted small">${esc(s.why)}</p>` : ''}
+      </div>
+    </div>`;
+}
+
+function updateAnalysisBadge() {
+  const el = document.getElementById('badge');
+  if (!el) return;
+  const left = store.myGames().pending.length;
+  el.textContent = left ? `analysing ${left} more` : 'all analysed';
+}
+
+// ---------------------------------------------------------------- Session
+
+interface SessionState {
+  id: string;
+  queue: QueuedItem[];
+  index: number;
+  results: { item: QueuedItem; verdict: Verdict; ms: number; overTime: boolean }[];
+  board: Board;
+  startedAt: number;
+  timerHandle: number;
+  answered: boolean;
+  overTime: boolean;
+  retrying: boolean;
+  animating: number;
+}
+let session: SessionState | null = null;
+
+async function startSession(pool: DrillPosition[]) {
+  const settings = store.settings();
+  const queue = buildSession(pool, settings.sessionLength);
+  if (queue.length === 0) {
+    alert('No positions available yet. Try again in a moment.');
+    return;
+  }
+  shell(
+    'session',
+    `
+    <div class="session">
+      <div class="statusbar">
+        <span id="count"></span>
+        <span id="side"></span>
+        <span id="clock"></span>
+      </div>
+      <div class="timer"><div id="timerbar"></div></div>
+      <div class="board-wrap"><div id="board" class="board"></div></div>
+      <div id="panel" class="panel"></div>
+    </div>`,
+  );
+  session = {
+    id: 's' + Date.now(),
+    queue,
+    index: 0,
+    results: [],
+    board: new Board(document.getElementById('board')!),
+    startedAt: 0,
+    timerHandle: 0,
+    answered: false,
+    overTime: false,
+    retrying: false,
+    animating: 0,
+  };
+  analyzer.pause(true); // keep the CPU for judging your moves
+  logEvent('session_start', {
+    session: session.id,
+    settings,
+    size: queue.length,
+    mix: {
+      review: queue.filter((q) => q.review).length,
+      mygame: queue.filter((q) => q.pos.source.type === 'mygame').length,
+      opportunity: queue.filter((q) => q.pos.kind === 'opportunity').length,
+      threat: queue.filter((q) => q.pos.kind === 'threat').length,
+      quiet: queue.filter((q) => q.pos.kind === 'quiet').length,
+    },
+    screen: `${window.innerWidth}x${window.innerHeight}`,
+    touch: 'ontouchstart' in window,
+    localHour: new Date().getHours(),
+  });
+  await judgeReady;
+  showPosition();
+}
+
+function current(): QueuedItem {
+  return session!.queue[session!.index];
+}
+
+function showPosition() {
+  const s = session!;
+  const { pos } = current();
+  s.answered = false;
+  s.retrying = false;
+  s.overTime = false;
+  window.clearTimeout(s.animating);
+  const turn = new Chess(pos.fen).turn();
+  setText('count', `${s.index + 1} / ${s.queue.length}`);
+  setText('side', `You play ${colorName(turn)}`);
+  s.board.show(pos.fen, {
+    lastMove: pos.last ? [pos.last.from, pos.last.to] : undefined,
+    interactive: true,
+    onMove: (m) => onUserMove(m),
+  });
+  panel(`
+    <p class="prompt">Your move${pos.last ? ` <span class="muted">· they just played ${esc(pos.last.san)}</span>` : ''}</p>
+    ${current().review ? '<p class="tag">Review: you missed this one before</p>' : ''}
+    <p class="muted small">Tap a piece, then tap where it should go.</p>`);
+  startClock();
+}
+
+function startClock() {
+  const s = session!;
+  const seconds = store.settings().seconds;
+  s.startedAt = performance.now();
+  const bar = document.getElementById('timerbar')!;
+  const tick = () => {
+    if (!session || s.answered || s.retrying) return;
+    const elapsed = performance.now() - s.startedAt;
+    setText('clock', fmtSec(elapsed));
+    if (seconds) {
+      const frac = Math.min(1, elapsed / (seconds * 1000));
+      bar.style.width = `${(1 - frac) * 100}%`;
+      bar.classList.toggle('low', frac > 0.66);
+      if (frac >= 1 && !s.overTime) {
+        s.overTime = true;
+        bar.classList.add('out');
+        setText('clock', 'Time! Move anyway');
+      }
+    } else {
+      bar.style.width = '100%';
+    }
+    s.timerHandle = requestAnimationFrame(tick);
+  };
+  bar.className = '';
+  cancelAnimationFrame(s.timerHandle);
+  s.timerHandle = requestAnimationFrame(tick);
+}
+
+async function analyseAfter(move: Move): Promise<AfterAnalysis> {
+  const c = new Chess(move.after);
+  if (c.isCheckmate()) return { score: null, pv: [], mated: true, stalemate: false };
+  if (c.isDraw()) return { score: null, pv: [], mated: false, stalemate: true };
+  const a = await judge.analyse(move.after, { depth: 12 });
+  const top = a.lines[0];
+  return { score: top?.score ?? { cp: 0 }, pv: top?.pv ?? [], mated: false, stalemate: false };
+}
+
+async function onUserMove(move: Move) {
+  const s = session!;
+  const item = current();
+  const ms = performance.now() - s.startedAt;
+  if (s.retrying) return onRetryMove(move);
+  s.answered = true;
+  cancelAnimationFrame(s.timerHandle);
+  setText('clock', fmtSec(ms));
+  panel(`<p class="prompt">Checking ${esc(move.san)}…</p>`);
+  const after = await analyseAfter(move);
+  if (session !== s) return;
+  const verdict = gradeMove(item.pos, move, after);
+  const overTime = s.overTime;
+  s.results.push({ item, verdict, ms, overTime });
+
+  const attempt: Attempt = {
+    id: item.pos.id,
+    ts: Date.now(),
+    session: s.id,
+    kind: item.pos.kind,
+    theme: item.pos.theme,
+    outcome: verdict.outcome,
+    category: verdict.category,
+    tags: verdict.tags,
+    ms: Math.round(ms),
+    overTime,
+    clock: store.settings().seconds,
+    fromMyGame: item.pos.source.type === 'mygame',
+    review: item.review,
+  };
+  store.addAttempt(attempt);
+  store.markSeen(item.pos.id);
+  logEvent('attempt', {
+    session: s.id,
+    index: s.index,
+    ...positionInfo(item),
+    move: { san: move.san, uci: move.lan, piece: move.piece, captured: move.captured ?? null },
+    ms: Math.round(ms),
+    overTime,
+    clockSeconds: store.settings().seconds,
+    after: { score: after.score, pv: lineToSan(move.after, after.pv, 6), mated: after.mated, draw: after.stalemate },
+    verdict: {
+      outcome: verdict.outcome,
+      category: verdict.category,
+      categories: verdict.categories,
+      tags: verdict.tags,
+      loss: Math.round(verdict.loss * 10) / 10,
+      headline: verdict.headline,
+      details: verdict.details,
+    },
+  });
+  if (verdict.outcome === 'miss') store.recordReview(item.pos, false);
+  else if (item.review) store.recordReview(item.pos, true);
+
+  // A miss comes back once more later in the same session.
+  if (verdict.outcome === 'miss' && !item.review && s.queue.length - s.index > 3) {
+    const at = Math.min(s.queue.length, s.index + 5);
+    s.queue.splice(at, 0, { pos: item.pos, review: true });
+  }
+  showVerdict(verdict, move, ms, overTime);
+}
+
+function showVerdict(v: Verdict, move: Move, ms: number, overTime: boolean) {
+  const s = session!;
+  const { pos } = current();
+  s.board.shapes(v.shapes);
+  const cls = v.outcome === 'good' ? 'good' : v.outcome === 'ok' ? 'ok' : 'miss';
+  const icon = v.outcome === 'good' ? '✓' : v.outcome === 'ok' ? '~' : '✗';
+  const src =
+    pos.source.type === 'mygame'
+      ? `<p class="source">From your game vs ${esc(pos.source.opponent)}, move ${pos.source.moveNo}. In the game you played <b>${esc(
+          pos.source.played,
+        )}</b>.</p>`
+      : '';
+  const time = overTime ? `<span class="slow">${fmtSec(ms)}: over time</span>` : `<span class="muted">${fmtSec(ms)}</span>`;
+  panel(`
+    <div class="verdict ${cls}">
+      <div class="headline"><span class="icon">${icon}</span><span>${esc(v.headline)}</span></div>
+      ${v.details.map((d) => `<p>${esc(d)}</p>`).join('')}
+      ${src}
+      <p class="meta">${time}${v.outcome !== 'good' ? ` · engine's move: <b>${esc(v.bestSan)}</b>` : ''}</p>
+    </div>
+    <div class="actions">
+      <button class="primary" id="next">${s.index + 1 < s.queue.length ? 'Next' : 'Finish'}</button>
+      ${v.outcome !== 'good' ? '<button id="retry">Try again</button>' : ''}
+      <button id="line">▶ Best moves</button>
+    </div>
+    ${legend(v)}`);
+  bind('next', nextPosition);
+  bind('retry', () => startRetry());
+  bind('line', () => playLine(pos, v, move));
+}
+
+function legend(v: Verdict): string {
+  const has = (b: string) => v.shapes.some((s) => s.brush === b);
+  const parts = [
+    has('blue') ? '<span><i class="sw blue"></i>the move you played</span>' : '',
+    has('red') ? '<span><i class="sw red"></i>an attack on your piece</span>' : '',
+    has('green') ? '<span><i class="sw green"></i>a defender, or the better move</span>' : '',
+  ].filter(Boolean);
+  return parts.length ? `<p class="legend"><b>Arrows:</b>${parts.join('')}</p>` : '';
+}
+
+function startRetry() {
+  const s = session!;
+  const { pos } = current();
+  s.retrying = true;
+  window.clearTimeout(s.animating);
+  s.board.show(pos.fen, {
+    lastMove: pos.last ? [pos.last.from, pos.last.to] : undefined,
+    interactive: true,
+    onMove: (m) => onUserMove(m),
+  });
+  panel(`<p class="prompt">Try again. Find a better move.</p><p class="muted small">This try isn't scored.</p>
+    <div class="actions"><button id="skip">Skip</button></div>`);
+  bind('skip', () => {
+    logEvent('retry_skip', { session: s.id, index: s.index, id: pos.id });
+    nextPosition();
+  });
+}
+
+async function onRetryMove(move: Move) {
+  const s = session!;
+  const item = current();
+  panel(`<p class="prompt">Checking ${esc(move.san)}…</p>`);
+  const after = await analyseAfter(move);
+  if (session !== s) return;
+  const v = gradeMove(item.pos, move, after);
+  s.board.shapes(v.shapes);
+  const ok = v.outcome !== 'miss';
+  logEvent('retry', {
+    session: s.id,
+    index: s.index,
+    id: item.pos.id,
+    move: { san: move.san, uci: move.lan },
+    outcome: v.outcome,
+    category: v.category,
+    loss: Math.round(v.loss * 10) / 10,
+  });
+  panel(`
+    <div class="verdict ${ok ? 'good' : 'miss'}">
+      <div class="headline"><span class="icon">${ok ? '✓' : '✗'}</span><span>${esc(ok ? `${move.san} works.` : v.headline)}</span></div>
+      ${(ok ? v.details.slice(0, 1) : v.details).map((d) => `<p>${esc(d)}</p>`).join('')}
+    </div>
+    <div class="actions">
+      <button class="primary" id="next">${s.index + 1 < s.queue.length ? 'Next' : 'Finish'}</button>
+      ${ok ? '' : '<button id="retry">Try again</button>'}
+      <button id="line">▶ Best moves</button>
+    </div>`);
+  bind('next', nextPosition);
+  bind('retry', () => startRetry());
+  bind('line', () => playLine(item.pos, v, move));
+}
+
+/** Replay the engine's best moves from the starting position, then return to the verdict view. */
+function playLine(pos: DrillPosition, v: Verdict, userMove: Move) {
+  const s = session!;
+  window.clearTimeout(s.animating);
+  logEvent('show_line', { session: s.id, index: s.index, id: pos.id });
+  const c = new Chess(pos.fen);
+  const moves = pos.lines[0].pv.slice(0, 8);
+  const labels = numberedLine(pos.fen, lineToSan(pos.fen, moves));
+  const view = lineView();
+  const render = (current: number, done = false) => {
+    view.innerHTML =
+      `<p class="small"><b>The engine's best moves from the starting position</b>${done ? ' · back to your move' : ''}</p>` +
+      `<p class="line">${labels.map((l, k) => `<span class="${k === current ? 'cur' : k < current ? 'past' : ''}">${esc(l)}</span>`).join(' ')}</p>`;
+  };
+  s.board.shapes([]);
+  s.board.showStatic(pos.fen, pos.last ? [pos.last.from, pos.last.to] : undefined);
+  render(-1);
+  let i = 0;
+  const step = () => {
+    if (!session || session !== s) return;
+    if (i >= labels.length) {
+      s.animating = window.setTimeout(() => {
+        s.board.showStatic(userMove.after, [userMove.from, userMove.to]);
+        s.board.shapes(v.shapes);
+        render(labels.length, true);
+      }, 1600);
+      return;
+    }
+    const m = uciToMove(c, moves[i]);
+    if (!m) return;
+    s.board.showStatic(c.fen(), [m.from as Square, m.to as Square]);
+    render(i);
+    i++;
+    s.animating = window.setTimeout(step, 1100);
+  };
+  s.animating = window.setTimeout(step, 600);
+}
+
+/** "12. Nf3 Nc6 13. Bb5" style labels for a list of SAN moves starting at `fen`. */
+function numberedLine(fen: string, sans: string[]): string[] {
+  const [, side, , , , full] = fen.split(' ');
+  let n = Number(full) || 1;
+  let white = side === 'w';
+  return sans.map((san, k) => {
+    const label = white ? `${n}. ${san}` : k === 0 ? `${n}… ${san}` : san;
+    if (!white) n++;
+    white = !white;
+    return label;
+  });
+}
+
+function lineView(): HTMLElement {
+  let el = document.getElementById('lineview');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'lineview';
+    el.className = 'lineview';
+    document.querySelector('#panel .actions')?.before(el);
+  }
+  return el;
+}
+
+function nextPosition() {
+  const s = session!;
+  window.clearTimeout(s.animating);
+  s.index++;
+  if (s.index >= s.queue.length) return finishSession();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  showPosition();
+}
+
+function endSession(record: boolean) {
+  if (!session) return;
+  const s = session;
+  cancelAnimationFrame(s.timerHandle);
+  window.clearTimeout(s.animating);
+  logEvent('session_end', {
+    session: s.id,
+    completed: record,
+    answered: s.results.length,
+    planned: s.queue.length,
+    good: s.results.filter((r) => r.verdict.outcome === 'good').length,
+    ok: s.results.filter((r) => r.verdict.outcome === 'ok').length,
+    miss: s.results.filter((r) => r.verdict.outcome === 'miss').length,
+    medianMs: median(s.results.map((r) => r.ms)),
+    minutes: Math.round((Date.now() - Number(s.id.slice(1))) / 6000) / 10,
+  });
+  if (record && s.results.length) {
+    store.addSession({
+      id: s.id,
+      ts: Date.now(),
+      n: s.results.length,
+      good: s.results.filter((r) => r.verdict.outcome === 'good').length,
+      ok: s.results.filter((r) => r.verdict.outcome === 'ok').length,
+      miss: s.results.filter((r) => r.verdict.outcome === 'miss').length,
+      medianMs: median(s.results.map((r) => r.ms)),
+    });
+  }
+  session = null;
+  analyzer.pause(false);
+  analyzer.run();
+}
+
+function finishSession() {
+  const s = session!;
+  const results = s.results;
+  endSession(true);
+  const good = results.filter((r) => r.verdict.outcome !== 'miss').length;
+  const misses = results.filter((r) => r.verdict.outcome === 'miss');
+  const byCat = new Map<Category, number>();
+  for (const r of misses) byCat.set(r.verdict.category, (byCat.get(r.verdict.category) ?? 0) + 1);
+  const topCat = [...byCat.entries()].sort((a, b) => b[1] - a[1])[0];
+  const path = evaluatePath(store.attempts());
+  for (const id of path.newlyPassed) logEvent('milestone', { stage: id });
+  const newly = path.stages.filter((st) => path.newlyPassed.includes(st.id)).map((st) => st.title);
+  shell(
+    'home',
+    `
+    <section class="hero">
+      <h1>${good} / ${results.length}</h1>
+      <p>moves that kept you safe or took your chance · median time ${fmtSec(median(results.map((r) => r.ms)))}</p>
+      ${newly.length ? `<p class="milestone">🎉 Stage passed: <b>${esc(newly.join(', '))}</b></p>` : ''}
+      ${topCat ? `<p>Most common miss today: <b>${esc(CATEGORY_LABEL[topCat[0]])}</b> (${topCat[1]}×)</p>` : '<p>No misses. Excellent.</p>'}
+      <button class="primary big" id="again">Another session</button>
+      <button class="link" data-goto="progress">See progress</button>
+    </section>
+    ${
+      misses.length
+        ? `<section class="list"><h2>Your misses</h2>${misses
+            .map(
+              (r) =>
+                `<div class="row"><b>${esc(r.verdict.userSan)}</b> ${esc(CATEGORY_LABEL[r.verdict.category])}<span class="muted"> · better: ${esc(
+                  r.verdict.bestSan,
+                )}</span></div>`,
+            )
+            .join('')}<p class="muted small">They'll come back for review tomorrow.</p></section>`
+        : ''
+    }`,
+  );
+  document.getElementById('again')!.addEventListener('click', async () => startSession(await loadPool()));
+  app.querySelector('[data-goto]')!.addEventListener('click', () => go('progress'));
+}
+
+// ---------------------------------------------------------------- Progress
+
+function renderProgress() {
+  const attempts = store.attempts().filter((a) => !a.review);
+  const all = store.attempts();
+  const weekAgo = Date.now() - 7 * 24 * 3600 * 1000;
+  const recent = attempts.filter((a) => a.ts >= weekAgo);
+  const older = attempts.filter((a) => a.ts < weekAgo);
+
+  const rate = (xs: Attempt[]) => (xs.length ? Math.round((100 * xs.filter((a) => a.outcome !== 'miss').length) / xs.length) : null);
+  const kindRow = (label: string, f: (a: Attempt) => boolean) => {
+    const r = recent.filter(f);
+    const o = older.filter(f);
+    const rr = rate(r);
+    return `<div class="stat">
+      <div class="stat-label">${label}</div>
+      <div class="bar"><div style="width:${rr ?? 0}%"></div></div>
+      <div class="stat-num">${rr === null ? '–' : rr + '%'} <span class="muted small">${r.length ? `(${r.length})` : ''}${
+        rate(o) !== null ? ` · before: ${rate(o)}%` : ''
+      }</span></div>
+    </div>`;
+  };
+
+  const missTags = new Map<string, number>();
+  const missCats = new Map<Category, number>();
+  for (const a of all.slice(-300).filter((x) => x.outcome === 'miss')) {
+    missCats.set(a.category, (missCats.get(a.category) ?? 0) + 1);
+    for (const t of new Set(a.tags)) missTags.set(t, (missTags.get(t) ?? 0) + 1);
+  }
+  const top = <K,>(m: Map<K, number>) => [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
+  const sessions = store.sessions().slice(-12).reverse();
+  const dueCount = Object.values(store.reviews()).length;
+
+  shell(
+    'progress',
+    attempts.length === 0
+      ? `<section class="hero"><h1>No data yet</h1><p>Do a session first. This page shows where your eye is reliable and where it isn't.</p></section>`
+      : `
+    <section class="card">
+      <h2>Last 7 days</h2>
+      ${kindRow('Chances you took', (a) => a.kind === 'opportunity')}
+      ${kindRow('Threats you handled', (a) => a.kind === 'threat')}
+      ${kindRow('Quiet positions: safe move', (a) => a.kind === 'quiet')}
+      ${kindRow('Overall', () => true)}
+      <p class="muted small">Median time per move: ${fmtSec(median(recent.map((a) => a.ms)))} · over the clock: ${
+        recent.length ? Math.round((100 * recent.filter((a) => a.overTime).length) / recent.length) : 0
+      }%</p>
+    </section>
+    <section class="card">
+      <h2>Your blind spots</h2>
+      ${
+        missCats.size
+          ? `<div class="chips">${top(missCats)
+              .map(([c, n]) => `<span class="chip">${esc(CATEGORY_LABEL[c])} <b>${n}</b></span>`)
+              .join('')}</div>
+            ${
+              missTags.size
+                ? `<p class="muted small">Pieces or patterns involved in your misses:</p><div class="chips">${top(missTags)
+                    .map(([t, n]) => `<span class="chip soft">${esc(TAG_LABEL[t] ?? t)} <b>${n}</b></span>`)
+                    .join('')}</div>`
+                : ''
+            }`
+          : '<p>No misses recorded.</p>'
+      }
+      <p class="muted small">${dueCount} position${dueCount === 1 ? '' : 's'} in your review queue.</p>
+    </section>
+    <section class="card">
+      <h2>Sessions</h2>
+      ${sessions
+        .map(
+          (s) =>
+            `<div class="row"><span>${new Date(s.ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} ${new Date(
+              s.ts,
+            ).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}</span><span><b>${s.good + s.ok}/${s.n}</b> <span class="muted">· ${fmtSec(
+              s.medianMs,
+            )}</span></span></div>`,
+        )
+        .join('')}
+    </section>`,
+  );
+}
+
+// ---------------------------------------------------------------- Settings
+
+function renderSettings() {
+  const s = store.settings();
+  const mine = store.myGames();
+  const opt = (vals: number[], cur: number, fmt: (v: number) => string) =>
+    vals.map((v) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${fmt(v)}</option>`).join('');
+  shell(
+    'settings',
+    `
+    <section class="card">
+      <h2>Practice</h2>
+      <label>Time per move
+        <select id="seconds">${opt([8, 10, 15, 20, 30, 0], s.seconds, (v) => (v ? `${v} seconds` : 'No clock'))}</select>
+      </label>
+      <label>Positions per session
+        <select id="len">${opt([10, 15, 20, 30, 40], s.sessionLength, (v) => String(v))}</select>
+      </label>
+    </section>
+    <section class="card">
+      <h2>Your games</h2>
+      <p class="muted small">Your public chess.com games become practice positions, especially the moments you got wrong.</p>
+      <label>chess.com username
+        <input id="user" autocomplete="off" autocapitalize="none" spellcheck="false" value="${esc(s.username)}" placeholder="username" />
+      </label>
+      <button class="primary" id="import">Import / update games</button>
+      <p id="importStatus" class="muted small">${
+        mine.username
+          ? `${mine.importedGames.length} games imported · ${mine.positions.length} usable positions${
+              mine.pending.length ? ` · ${mine.pending.length} still being analysed` : ''
+            }`
+          : ''
+      }</p>
+    </section>
+    <section class="card">
+      <h2>Data</h2>
+      <p class="muted small">Progress is stored in this browser only. A phone and a laptop each keep their own.</p>
+      <button id="reset" class="danger">Reset progress</button>
+    </section>`,
+  );
+  const persist = () =>
+    store.saveSettings({
+      seconds: Number((document.getElementById('seconds') as HTMLSelectElement).value),
+      sessionLength: Number((document.getElementById('len') as HTMLSelectElement).value),
+      username: (document.getElementById('user') as HTMLInputElement).value.trim(),
+    });
+  document.getElementById('seconds')!.addEventListener('change', persist);
+  document.getElementById('len')!.addEventListener('change', persist);
+  document.getElementById('user')!.addEventListener('change', persist);
+  bind('import', async () => {
+    persist();
+    const status = document.getElementById('importStatus')!;
+    const btn = document.getElementById('import') as HTMLButtonElement;
+    btn.disabled = true;
+    try {
+      const added = await importGames(store.settings().username, (m) => (status.textContent = m));
+      const mg = store.myGames();
+      logEvent('import', { username: store.settings().username, added, games: mg.importedGames.length });
+      status.textContent = `${added} new positions from ${mg.importedGames.length} games. Analysing them in the background (about a second each). They'll show up in sessions as they're ready.`;
+      analyzer.pause(false);
+      analyzer.run();
+    } catch (e) {
+      status.textContent = (e as Error).message;
+    } finally {
+      btn.disabled = false;
+    }
+  });
+  bind('reset', () => {
+    if (confirm('Delete all your answers, sessions and review queue on this device?')) {
+      store.resetProgress();
+      go('progress');
+    }
+  });
+}
+
+// ---------------------------------------------------------------- helpers
+
+/** Everything about a position that matters when reading the log later. */
+function positionInfo(item: QueuedItem) {
+  const p = item.pos;
+  return {
+    id: p.id,
+    fen: p.fen,
+    sideToMove: p.fen.split(' ')[1],
+    last: p.last?.san ?? null,
+    kind: p.kind,
+    theme: p.theme ?? null,
+    review: item.review,
+    source: p.source,
+    engine: p.lines.map((l) => ({ score: l.score, line: lineToSan(p.fen, l.pv, 6) })),
+  };
+}
+
+function panel(html: string) {
+  const el = document.getElementById('panel');
+  if (el) el.innerHTML = html;
+}
+function setText(id: string, text: string) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = text;
+}
+function bind(id: string, fn: () => void) {
+  document.getElementById(id)?.addEventListener('click', fn);
+}
+
+document.addEventListener('keydown', (e) => {
+  if (!session || !session.answered) return;
+  if (e.key === ' ' || e.key === 'Enter') {
+    e.preventDefault();
+    document.getElementById('next')?.click();
+  }
+});
+
+logEvent('app_open', { screen: `${window.innerWidth}x${window.innerHeight}`, touch: 'ontouchstart' in window, ua: navigator.userAgent });
+// Startup. Draw the home screen straight away: on a slow connection, waiting for the
+// saved progress or the positions would leave a blank page.
+const bootStart = performance.now();
+const pulled = pullState();
+let bootDone = false;
+const boot = (how: string) => {
+  if (bootDone) return;
+  bootDone = true;
+  go('home');
+  logEvent('boot', { how, ms: Math.round(performance.now() - bootStart) });
+  // The background engine (your imported games) starts once the screen is up.
+  window.setTimeout(() => background.init({ Hash: 16 }).then(() => analyzer.run()), 3000);
+};
+pulled.then((applied) => {
+  if (!bootDone) boot('synced');
+  else if (applied && currentView === 'home' && !session) renderHome(); // late copy from the server
+});
+window.setTimeout(() => boot('timeout'), 2500);
