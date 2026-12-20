@@ -94,6 +94,62 @@ function checkSections(op: Opening) {
       if (!theirs) errors.push(`${op.id}/${id}: listed as a mistake to exploit, but no opponent move in it is marked "mistake"`);
     }
   }
+  if (!op.trapsToAvoid?.length) errors.push(`${op.id}: no "trapsToAvoid" (your own common mistakes)`);
+  for (const t of op.trapsToAvoid ?? []) {
+    if (!t.title?.trim() || !t.text?.trim()) errors.push(`${op.id}/trapsToAvoid/${t.id}: needs a title and text`);
+    if (t.idea && !IDEA_BY_ID[t.idea]) errors.push(`${op.id}/trapsToAvoid/${t.id}: unknown idea "${t.idea}"`);
+    for (const id of t.lines) {
+      if (!listed(id, `trapsToAvoid/${t.id}`)) continue;
+      const yours = fullNotes(op, id).some((n, i) => n.note.mistake && sideOf(i) === op.side);
+      if (!yours) errors.push(`${op.id}/${id}: listed as a trap to avoid, but none of your moves in it is marked "mistake"`);
+    }
+  }
+  const cs = op.cheatSheet ?? [];
+  if (cs.length < 3 || cs.length > 6) errors.push(`${op.id}: the cheat sheet needs 3–6 points (has ${cs.length})`);
+  if (!op.keyPositions?.length) errors.push(`${op.id}: no "keyPositions"`);
+  for (const k of op.keyPositions ?? []) {
+    const at = `${op.id}/keyPositions/${k.id}`;
+    const l = byId.get(k.at.line);
+    if (!l) {
+      errors.push(`${at}: no line "${k.at.line}"`);
+      continue;
+    }
+    const steps = resolve(op, l.id);
+    if (k.at.ply < 0 || k.at.ply > steps.length) errors.push(`${at}: ply ${k.at.ply} is outside "${l.id}" (${steps.length} moves)`);
+    else if (sideOf(k.at.ply) !== op.side) errors.push(`${at}: it must be your move in the position (ply ${k.at.ply} is the opponent's)`);
+    else {
+      const fen = k.at.ply === 0 ? new Chess().fen() : steps[k.at.ply - 1].fenAfter;
+      if (!k.answers.length) errors.push(`${at}: no answers`);
+      for (const a of k.answers) {
+        try {
+          const san = new Chess(fen).move(a).san;
+          if (san !== a) errors.push(`${at}: answer "${a}" should be written "${san}"`);
+        } catch {
+          errors.push(`${at}: answer "${a}" is illegal`);
+        }
+      }
+    }
+    if (!k.question?.trim() || !k.explain?.trim()) errors.push(`${at}: needs a question and an explanation`);
+    for (const id of k.ideas ?? []) if (!IDEA_BY_ID[id]) errors.push(`${at}: unknown idea "${id}"`);
+    for (const m of k.marks ?? []) if (!MARK.test(m)) errors.push(`${at}: bad mark "${m}"`);
+  }
+  if (!op.modelGames?.length) errors.push(`${op.id}: no "modelGames"`);
+  for (const g of op.modelGames ?? []) {
+    const at = `${op.id}/modelGames/${g.id}`;
+    if (!g.source?.trim()) errors.push(`${at}: needs a source`);
+    const c = new Chess();
+    g.moves.forEach((n, i) => {
+      try {
+        const san = c.move(n.san).san;
+        if (san !== n.san) errors.push(`${at} ${moveNumber(i)}${n.san}: write it as "${san}"`);
+      } catch {
+        errors.push(`${at} ${moveNumber(i)}${n.san}: illegal`);
+      }
+      if (!n.why?.trim()) errors.push(`${at} ${moveNumber(i)}${n.san}: no "why"`);
+      for (const id of n.ideas ?? []) if (!IDEA_BY_ID[id]) errors.push(`${at} ${moveNumber(i)}${n.san}: unknown idea "${id}"`);
+      for (const m of n.marks ?? []) if (!MARK.test(m)) errors.push(`${at} ${moveNumber(i)}${n.san}: bad mark "${m}"`);
+    });
+  }
   for (const id of op.defences ?? []) {
     const l = listed(id, 'defences');
     if (!l?.from) continue;
@@ -139,6 +195,20 @@ async function checkWithEngine(op: Opening, engine: Engine) {
     }
     process.stdout.write('.');
   }
+  if (!onlyLines || onlyLines.has('keyPositions'))
+    for (const k of op.keyPositions ?? []) {
+      const steps = resolve(op, k.at.line);
+      const fen = k.at.ply === 0 ? new Chess().fen() : steps[k.at.ply - 1].fenAfter;
+      for (const [n, a] of k.answers.entries()) {
+        const c = new Chess(fen);
+        c.move(a);
+        const loss = await lossOf(fen, c.fen());
+        const at = `${op.id}/keyPositions/${k.id} ${a}`;
+        if (loss >= 8) errors.push(`${at}: an accepted answer must not lose (it loses ${loss.toFixed(1)}%)`);
+        else if (n === 0 && loss >= 5) warnings.push(`${at}: the main answer loses ${loss.toFixed(1)}%: is it the move to teach?`);
+      }
+      process.stdout.write('k');
+    }
   process.stdout.write('\n');
 }
 

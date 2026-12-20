@@ -3,6 +3,8 @@ import type { Opening } from './types.ts';
 import { defencesA } from './italian-defences-a.ts';
 import { defencesB } from './italian-defences-b.ts';
 import { defencesC } from './italian-defences-c.ts';
+import { avoidLines, avoidThemes, cheatSheet, keyPositions } from './italian-extra.ts';
+import { modelGames } from './italian-games.ts';
 
 export const italian: Opening = {
   id: 'italian',
@@ -1059,6 +1061,7 @@ export const italian: Opening = {
     ...defencesA,
     ...defencesB,
     ...defencesC,
+    ...avoidLines,
   ],
   mistakes: [
     {
@@ -1090,5 +1093,9 @@ export const italian: Opening = {
       lines: ['blackburne', 'ng4', 'early-queen'],
     },
   ],
+  trapsToAvoid: avoidThemes,
+  cheatSheet,
+  keyPositions,
+  modelGames,
   defences: ['sicilian-alapin', 'french-advance', 'caro-advance', 'scandinavian', 'pirc', 'philidor', 'petrov', 'two-knights', 'hungarian'],
 };

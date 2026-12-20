@@ -64,6 +64,38 @@ export interface MistakeTheme {
   lines: string[];
 }
 
+/** A quiz position: "what would you play here, and why?" */
+export interface KeyPosition {
+  id: string;
+  /** The position: after `ply` half-moves of `line` (one of this opening's lines). It must be your move. */
+  at: { line: string; ply: number };
+  /** The question, e.g. "Black has just castled. What's your plan?" */
+  question: string;
+  /** Moves that count as right, in SAN. The first is the main answer. */
+  answers: string[];
+  /** The explanation shown after you answer: the plan or idea, 2–4 sentences. */
+  explain: string;
+  ideas?: string[];
+  /** Shown with the explanation. */
+  marks?: Mark[];
+}
+
+/** A real, published game that shows the opening's plans. Never reconstructed from memory. */
+export interface ModelGame {
+  id: string;
+  white: string;
+  black: string;
+  event: string;
+  year: number;
+  result: '1-0' | '0-1' | '1/2-1/2';
+  /** Where the moves come from (URL or book). */
+  source: string;
+  /** One or two sentences: why this game is worth studying. */
+  summary: string;
+  /** The whole game from move 1; every move has its `why`. */
+  moves: MoveNote[];
+}
+
 export interface Opening {
   id: string;
   name: string;
@@ -88,6 +120,14 @@ export interface Opening {
    * Line ids, in the order the moves come up.
    */
   defences: string[];
+  /** Your own common mistakes in this opening (lines where one of your moves is marked `mistake`). */
+  trapsToAvoid: MistakeTheme[];
+  /** The few things to remember about this opening (3–6 short sentences). */
+  cheatSheet: string[];
+  /** Quiz positions for Train. */
+  keyPositions: KeyPosition[];
+  /** Real games that show the opening's plans. */
+  modelGames: ModelGame[];
 }
 
 export interface Idea {
