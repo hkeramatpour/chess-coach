@@ -50,6 +50,8 @@ export interface DrillPosition {
   lines: CompactLine[]; // engine lines for the side to move, best first
   /** Reached by following the engine's best line this many moves on from a real game position. */
   later?: number;
+  /** A made-up training position (no game, no engine lines). */
+  synthetic?: boolean;
 }
 
 const MATE_HORIZON = 3;

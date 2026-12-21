@@ -51,7 +51,11 @@ export type DrillId =
   | 'dev-count'
   | 'dev-develop'
   | 'dev-tempo'
-  | 'dev-open';
+  | 'dev-open'
+  // simple endgames (exact answers from public/endgames.json, see endgames.ts)
+  | 'eg-square'
+  | 'eg-win'
+  | 'eg-hold';
 
 export interface Finding {
   drill: DrillId;
@@ -744,6 +748,9 @@ const DETECTORS: Record<DrillId, (pos: Pos) => Finding[]> = {
   'dev-develop': () => [],
   'dev-tempo': () => [],
   'dev-open': () => [],
+  'eg-square': () => [],
+  'eg-win': () => [],
+  'eg-hold': () => [],
 };
 
 /** Everything one drill finds in a position. */

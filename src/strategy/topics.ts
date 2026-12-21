@@ -761,7 +761,97 @@ const development: Module = {
   ],
 };
 
-export const MODULES: Module[] = [weaknesses, placement, worstPiece, pawns, trades, opponent, convert, development];
+const endgames: Module = {
+  id: 'endgames',
+  name: 'Simple endgames',
+  tagline: 'King and pawn endgames, where a single move decides: the rule of the square, the opposition, key squares, the outside passed pawn, and the first rules of rook endgames.',
+  intro:
+    'Most won games end in an endgame, and the simplest one, king and pawn against king, decides more games than it should. A few ideas are enough to play it perfectly: the rule of the square (can the king catch the pawn?), key squares (where the attacking king must go) and the opposition (how the kings fight for those squares).\n\nThe practice positions here are made up, and every answer is exact: this endgame has been solved completely, so the app knows for every move whether it wins, draws or loses. No guessing, no engine needed. Then a few reading pages for the next step: the outside passed pawn, when to trade into a pawn endgame, and the first rules of rook endgames.',
+  questions: ['Can the king catch the pawn (the square)? Where must the attacking king go (the key squares)?', 'Who has the opposition, and which king move takes it?'],
+  groups: [
+    {
+      title: 'King and pawn',
+      topics: [
+        {
+          id: 'eg-square',
+          title: 'The rule of the square',
+          short: 'Can the king catch a passed pawn on its own? Draw the square from the pawn to the queening square: if the king can step into it, yes.',
+          what: 'You don\'t need to count moves to know whether a king catches a runaway pawn. Imagine a square: one side goes from the pawn to its queening square, and the square is just as wide, towards the king. If the king is inside the square (or can step into it with its move), it catches the pawn. If not, the pawn queens.\n\nTwo details: a pawn on its starting square can jump two squares, so count it from one square further. And if it is the pawn\'s move, imagine it one step further first: the square shrinks.',
+          spot: 'Whenever a passed pawn runs and the other king is far away: draw the square in your head, from the pawn to the last rank and as wide. Then look at the king: inside or outside?',
+          theirs: 'Their passed pawn against your king: draw the square before you go somewhere else with the king.',
+          yours: 'Your passed pawn: if their king is outside the square, just push it, nothing else matters. A pawn outside the square of the king is worth a queen.',
+          heads: ['Their pawn', 'Your pawn'],
+          drills: [{ id: 'eg-square', kind: 'good', ask: 'Can the king catch the pawn?', label: 'The square' }],
+        },
+        {
+          id: 'eg-key',
+          title: 'Key squares: where the king must go',
+          short: 'With the attacking king on a key square, the pawn always queens. For a pawn up to the 4th rank, they are the three squares two ranks in front of it.',
+          what: 'In king and pawn against king, the pawn can\'t win alone: the king has to clear the way. The squares from which it always wins are the key squares. For a pawn on its 2nd, 3rd or 4th rank, they are the three squares two ranks in front of it (pawn on e4: d6, e6 and f6). For a pawn on the 5th or 6th rank, also the three squares right in front of it.\n\nSo the plan is simple: bring your king to a key square first, then push the pawn. Pushing too early is the classic mistake: the pawn runs ahead of its king, the other king gets in front of it, and it is a draw. (A rook pawn, on the a- or h-file, is different: it is often a draw even so.)',
+          spot: 'Find the key squares of the pawn. Can your king reach one, or can their king stop it? The kings fight for those squares with the opposition.',
+          theirs: 'Defending, keep their king off the key squares: stay in front of the pawn and use the opposition.',
+          yours: 'King first, pawn later. Walk your king in front of the pawn, to a key square, and only then push.',
+          heads: ['Defending', 'Attacking'],
+          drills: [{ id: 'eg-win', kind: 'good', ask: 'Play the move that wins', label: 'Win it' }],
+          ideas: ['counting'],
+        },
+        {
+          id: 'eg-opposition',
+          title: 'The opposition',
+          short: 'Kings facing each other with one square between: the side that does NOT have to move "has the opposition", and the other king must give way.',
+          what: 'Kings can\'t stand next to each other. So when they face each other with one square between them (e4 and e6), the king whose turn it is has to step aside, and the other one gets through. Having the opposition means: the kings face each other, and it is their move.\n\nThis decides king and pawn endgames. The defender holds the draw by staying in front of the pawn and taking the opposition whenever the attacking king comes up. The attacker wins by taking the opposition to reach a key square. Often the right move is one that looks like a waste of time: a king step back, to have the opposition next move.',
+          spot: 'Look at the kings: are they on the same file or rank with one square between? Whose move is it? Further apart, the same counts with three or five squares between them on a file (the "distant opposition").',
+          theirs: 'When they take the opposition against you, look for a pawn move to "pass": a spare pawn move gives the move back to them.',
+          yours: 'Defending: stay in front of the pawn, and when their king comes up, face it. Attacking: take the opposition to make their king step aside, then go forward to a key square.',
+          heads: ['Their opposition', 'Your opposition'],
+          drills: [{ id: 'eg-hold', kind: 'good', ask: 'Play the move that holds the draw', label: 'Hold it' }],
+          ideas: ['counting'],
+        },
+      ],
+    },
+    {
+      title: 'Next steps',
+      topics: [
+        {
+          id: 'eg-outside',
+          title: 'The outside passed pawn',
+          short: 'A passed pawn far from the other pawns wins pawn endgames: it pulls their king away, and your king eats the rest.',
+          what: 'In a pawn endgame with pawns on both wings, a passed pawn on the far side (an "outside" passed pawn) is a huge advantage, often decisive even if the material is equal. You push it, their king has to go and stop it, and meanwhile your king walks to the other wing and takes their pawns.\n\nThat is why strong players, a pawn up, often try to make the extra pawn an outside one, and why trading into a pawn endgame with an outside passed pawn is a classic way to win.',
+          spot: 'Count the pawns on each wing. Can one side make a passed pawn far from the kings? Who gets there first?',
+          theirs: 'Against an outside passed pawn, keep your king near it and your pawns safe, or create a passed pawn of your own on the other side.',
+          yours: 'Push it to pull their king away, then go for their pawns with yours. Don\'t push it too far: it is a decoy, it doesn\'t need to queen.',
+          heads: ['Their passed pawn', 'Your passed pawn'],
+          drills: [],
+        },
+        {
+          id: 'eg-trade',
+          title: 'Trading into a pawn endgame? Count first',
+          short: 'A pawn endgame is the most exact endgame: a single tempo decides. Before you trade the last pieces, count it out.',
+          what: 'With pieces on the board, being a pawn up is a small advantage. In a pawn endgame, it is often a win, and a slightly better king is often a win too. But it works both ways: in a pawn endgame there is no way to fix a mistake, and a single move (a tempo) decides who gets there first.\n\nSo before you trade the last pieces, look ahead: whose king is more active? Who has an outside passed pawn? Can their king get in front of your pawns? If the answers are good, trade: pawn endgames are the easiest to win. If not, keep the pieces on.',
+          spot: 'When a trade would leave only kings and pawns: count each king\'s moves to the important squares, check for passed pawns, and the rule of the square for each one.',
+          theirs: 'When they offer the last trade, they think the pawn endgame is good for them. Count before you take.',
+          yours: 'Ahead in material or with the better king? A pawn endgame is often the cleanest win. Use the convert module\'s rule: trade pieces, not pawns.',
+          heads: ['Their trade', 'Your trade'],
+          drills: [],
+          ideas: ['trades'],
+        },
+        {
+          id: 'eg-rook',
+          title: 'Rook endgames: the first rules',
+          short: 'The most common endgame of all. Rooks belong behind passed pawns, and the defending king belongs in front of the pawn.',
+          what: 'Rook endgames come up more than any other, and a few rules cover most of them:\n\n• Rooks belong behind passed pawns: behind your own (it pushes the pawn), and behind theirs (it chases it).\n• An active rook is worth a pawn: attacking pawns and checking the king, not passively guarding.\n• Cut the enemy king off: a rook on a file or rank between their king and your pawn keeps the king out of the game.\n• Defending with the king in front of the pawn: keep your rook on your 3rd rank (stopping their king coming forward), and once the pawn steps onto that rank, go to the back and check from behind. That is the famous Philidor defence, and it draws.',
+          spot: 'Where is each passed pawn, and is a rook behind it? Which king is cut off? Which rook is active and which is just guarding?',
+          theirs: 'When their rook is passive, attack their pawns with yours and bring your king up. When their king is cut off, try to break the cut with your king or rook.',
+          yours: 'Put your rook behind the passed pawn, cut their king off, and keep your rook active. A pawn up with a passive rook is often only a draw.',
+          heads: ['Defending', 'Attacking'],
+          drills: [],
+        },
+      ],
+    },
+  ],
+};
+
+export const MODULES: Module[] = [weaknesses, placement, worstPiece, pawns, trades, opponent, convert, development, endgames];
 
 export const topicsOf = (m: Module) => m.groups.flatMap((g) => g.topics);
 export const moduleById = (id: string) => MODULES.find((m) => m.id === id);
