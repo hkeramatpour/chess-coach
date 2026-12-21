@@ -55,7 +55,9 @@ export type DrillId =
   // simple endgames (exact answers from public/endgames.json, see endgames.ts)
   | 'eg-square'
   | 'eg-win'
-  | 'eg-hold';
+  | 'eg-hold'
+  // find the plan (plan.ts, from the other modules' rules)
+  | 'plan-pick';
 
 export interface Finding {
   drill: DrillId;
@@ -751,6 +753,7 @@ const DETECTORS: Record<DrillId, (pos: Pos) => Finding[]> = {
   'eg-square': () => [],
   'eg-win': () => [],
   'eg-hold': () => [],
+  'plan-pick': () => [],
 };
 
 /** Everything one drill finds in a position. */
