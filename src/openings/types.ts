@@ -175,6 +175,11 @@ export interface Opening {
   light?: boolean;
   /** For a light course: the first moves it covers, e.g. ['1.d4', '1.c4', '1.Nf3']. */
   covers?: string[];
+  /**
+   * How many half-moves of the main line Explore starts after (default: 1 for openings you play as
+   * Black, after White's first move; 0 for White). The Alapin starts after 1.e4 c5.
+   */
+  exploreFrom?: number;
 }
 
 export interface Idea {

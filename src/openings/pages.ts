@@ -200,9 +200,7 @@ function miniPath(steps: PathStep[]): string {
     .join('')}</div>`;
 }
 
-const COMING: { name: string; side: 'white' | 'black'; tagline: string }[] = [
-  { name: 'The Slav: a full course against 1.d4', side: 'black', tagline: "The Caro-Kann's twin against 1.d4: ...d5, ...c6 and ...Bf5, in depth." },
-];
+const COMING: { name: string; side: 'white' | 'black'; tagline: string }[] = [];
 
 /** The first moves an opening answers: "1.e4" for the Caro-Kann, the list for a light course. */
 function coversOf(op: Opening): string[] {
@@ -499,7 +497,8 @@ function renderTrain(op: Opening, sub: string, q: URLSearchParams) {
     const el = frame(op, 'train', 'explore', '');
     const fen = q.get('fen');
     // As Black, start after White's first move of the main line, so it's your move.
-    const start = op.side === 'black' ? resolve(op, op.lines[0].id)[0]?.fenAfter : undefined;
+    const from = op.exploreFrom ?? (op.side === 'black' ? 1 : 0);
+    const start = from ? resolve(op, op.lines[0].id)[from - 1]?.fenAfter : undefined;
     mountExplore(el, { op, fen: fen || start || 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', san: q.get('san') ?? undefined, engine: ctx.engine, engineReady: ctx.engineReady });
     return;
   }

@@ -6,8 +6,10 @@ import { italian } from './italian.ts';
 import { queensGambit } from './queens-gambit.ts';
 import { caroKann } from './caro-kann.ts';
 import { blackSetup } from './black-setup.ts';
+import { slav } from './slav.ts';
+import { alapin } from './alapin.ts';
 
-export const OPENINGS: Opening[] = [italian, queensGambit, caroKann, blackSetup];
+export const OPENINGS: Opening[] = [italian, alapin, queensGambit, caroKann, slav, blackSetup];
 
 export interface Step {
   note: MoveNote;
