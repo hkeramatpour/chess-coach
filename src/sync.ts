@@ -1,7 +1,7 @@
 // Keeps a copy of your progress on the server. The browser's storage belongs to one
 // address, and the tunnel address can change; with this, a new address (or another
 // device) picks up where you left off. Last write wins.
-const KEYS = ['cc.attempts', 'cc.reviews', 'cc.sessions', 'cc.settings', 'cc.seen', 'cc.mygames', 'cc.milestones', 'cc.openings', 'cc.notes', 'cc.strategy'];
+const KEYS = ['cc.attempts', 'cc.reviews', 'cc.sessions', 'cc.settings', 'cc.seen', 'cc.mygames', 'cc.milestones', 'cc.openings', 'cc.notes', 'cc.strategy', 'cc.pasted'];
 const SYNCED_AT = 'cc.syncedAt';
 const URL_STATE = import.meta.env.BASE_URL + 'api/state';
 

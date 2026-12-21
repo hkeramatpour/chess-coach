@@ -56,7 +56,10 @@ export interface Exchange {
 export function exchangeOn(chess: Chess, sq: Square): Exchange {
   const target = chess.get(sq);
   if (!target) return { gain: 0, line: [] };
-  const captures = (chess.moves({ verbose: true }) as Move[]).filter(
+  // Only the moves of the pieces that attack the square (the full move list is slow).
+  const from = chess.attackers(sq, chess.turn());
+  if (from.length === 0) return { gain: 0, line: [] };
+  const captures = from.flatMap((f) => chess.moves({ square: f, verbose: true }) as Move[]).filter(
     (m) => m.to === sq && m.captured && (!m.promotion || m.promotion === 'q'),
   );
   if (captures.length === 0) return { gain: 0, line: [] };

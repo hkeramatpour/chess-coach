@@ -1,9 +1,28 @@
 // My games: Claude's reviews of your own games. A list with your strengths and weaknesses
 // across all games, and for each game the story plus a comment on every move (and what your
-// opponent was probably thinking), on a board you can step through.
-import { Chess, type Square } from 'chess.js';
+// opponent was probably thinking), on a board you can step through. Plus any game you paste
+// (a PGN): the engine reviews it in the browser, by rules (pasted.ts), with "Try it" stops.
+import { Chess, type Move, type Square } from 'chess.js';
 import { Board } from '../board.ts';
-import type { Shape } from '../fastmove.ts';
+import type { Engine } from '../engine.ts';
+import { gradeMove, type Shape } from '../fastmove.ts';
+import { store } from '../store.ts';
+import {
+  addPasted,
+  deletePasted,
+  isDone,
+  isReady,
+  onPasteProgress,
+  parsePgn,
+  pastedGames,
+  pastedReview,
+  positionAt,
+  progressOf,
+  runPasteAnalysis,
+  type ParsedGame,
+  type PastedGame,
+  type PastedReview,
+} from './pasted.ts';
 import { logEvent } from '../log.ts';
 import { showWhiteScore } from '../openings/evalchip.ts';
 import { coachCached, loadCoach } from './data.ts';
@@ -13,7 +32,7 @@ import type { GameMove, GameReview, MoveMark, Profile, WhiteScore } from './type
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const list = (xs: string[]) => (xs.length ? `<ul>${xs.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '');
-const RESULT = { win: 'Won', loss: 'Lost', draw: 'Draw' } as const;
+const RESULT = { win: 'Won', loss: 'Lost', draw: 'Draw', none: 'Game' } as const;
 const MARK: Record<MoveMark, { sym: string; text: string; cls: string }> = {
   great: { sym: '!', text: 'Great move', cls: 'mk-great' },
   good: { sym: '', text: 'Good move', cls: 'mk-good' },
@@ -27,20 +46,29 @@ const dateText = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString(und
 
 export interface GamesContext {
   shell(body: string): void;
+  engine: Engine;
+  engineReady: Promise<void>;
 }
 
-let view: { g: GameReview; board: Board; ply: number; fens: string[] } | null = null;
+let view: { g: GameReview; board: Board; ply: number; fens: string[]; ctx: GamesContext; trying: number } | null = null;
+let unsubscribe: (() => void) | null = null;
+let parsed: ParsedGame | null = null;
 
 export function leaveGames() {
   if (view) setSpot(null);
   view = null;
+  unsubscribe?.();
+  unsubscribe = null;
   closeNoteEditor();
 }
+
+const pastedList = () => Object.values(pastedGames()).sort((a, b) => b.added - a.added);
 
 /** #/games and #/games/<id>. */
 export function routeGames(ctx: GamesContext, parts: string[], q: URLSearchParams) {
   leaveGames();
   const id = parts[1];
+  if (id?.startsWith('pg')) return routePasted(ctx, id, Number(q.get('ply') ?? 0));
   const draw = (d = coachCached()) => {
     if (!d) return ctx.shell(`<div class="games-page"><p class="muted">Loading your games…</p></div>`);
     const g = id ? d.games.find((x) => x.id === id) : undefined;
@@ -86,7 +114,9 @@ function renderList(ctx: GamesContext, games: GameReview[], profile: Profile | n
   ctx.shell(`
     <div class="games-page">
       <h1>My games</h1>
-      <p class="muted">Your games against people on chess.com, reviewed by Claude: the story of each game, every move explained, and what your opponent was probably thinking. Ask for new reviews in the chat.</p>
+      <p class="muted">Your games against people on chess.com, reviewed by Claude: the story of each game, every move explained, and what your opponent was probably thinking. Ask for new reviews in the chat. Or paste any game below and the engine reviews it here.</p>
+      ${pasteCardHtml()}
+      ${pastedListHtml()}
       ${profile ? profileHtml(profile, games) : ''}
       ${
         games.length
@@ -113,6 +143,114 @@ function renderList(ctx: GamesContext, games: GameReview[], profile: Profile | n
     (n) => !!n.game,
     `<p class="small muted">None yet. In a game review, stop at a position and press <b>✎ Note</b> to write what you think.</p>`,
   );
+  wirePaste();
+  unsubscribe = onPasteProgress((pid) => {
+    const g = pastedGames()[pid];
+    const el = document.getElementById(`pgp-${pid}`);
+    if (!g || !el) return;
+    if (isReady(g)) return routeGames(ctx, ['games'], new URLSearchParams());
+    el.innerHTML = progressHtml(g);
+  });
+}
+
+// ---------------------------------------------------------------- pasting a game
+
+function pasteCardHtml(): string {
+  return `<section class="card paste-card">
+      <h2>Review any game</h2>
+      <p class="small muted">Paste a game as PGN, from chess.com, lichess or anywhere (both sites have it under Share or Export). The engine in this browser goes through every move (a minute or two for a whole game) and explains each one with the same rules as Fast move. No AI: the words come from the engine's numbers.</p>
+      <textarea id="pg-text" rows="4" placeholder="[White &quot;…&quot;]
+1. e4 e5 2. Nf3 Nc6 …"></textarea>
+      <div class="pg-actions"><button id="pg-read" class="primary">Read the game</button></div>
+      <div id="pg-step"></div>
+    </section>`;
+}
+
+function progressHtml(g: PastedGame): string {
+  const p = progressOf(g);
+  if (isDone(g)) return `<div class="pg-bar"><i style="width:100%"></i></div><span class="small muted">Writing the review…</span>`;
+  return `<div class="pg-bar"><i style="width:${Math.round((100 * p.done) / p.total)}%"></i></div><span class="small muted">The engine is going through the moves: ${p.done} of ${p.total} positions.</span>`;
+}
+
+function pastedCardHtml(g: PastedGame): string {
+  const opp = g.me === 'white' ? g.black : g.white;
+  const r = pastedReview(g);
+  const mine = (m: GameMove) => (m.ply % 2 === 1) === (g.me === 'white');
+  const errs = r ? r.moves.filter((m) => mine(m) && (m.mark === 'blunder' || m.mark === 'mistake' || m.mark === 'missed')).length : 0;
+  return `<a class="card game-card pasted" href="#/games/${g.id}">
+      <div class="gc-head"><span class="tag res-${g.result}">${RESULT[g.result]}${g.result === 'none' ? '' : ` ${esc(g.how)}`}</span><span class="small muted">${dateText(g.date)}${g.timeControl ? ` · ${esc(g.timeControl)}` : ''} · pasted</span></div>
+      <div class="gc-vs">You (${g.me === 'white' ? 'White' : 'Black'}) vs <b>${esc(opp.name)}</b> ${opp.rating ? `<span class="muted">${opp.rating}</span>` : ''}</div>
+      ${r ? `<div class="small muted">${g.opening ? `${esc(g.opening)} · ` : ''}${Math.ceil(r.moves.length / 2)} moves${errs ? ` · ${errs} big mistake${errs === 1 ? '' : 's'} by you` : ''}</div><p class="gc-headline">${esc(r.headline)}</p>` : `<div id="pgp-${g.id}" class="pg-progress">${progressHtml(g)}</div>`}
+    </a>`;
+}
+
+function pastedListHtml(): string {
+  const xs = pastedList();
+  if (!xs.length) return '';
+  return `<h2 class="games-notes-h">Games you pasted</h2><div class="game-list">${xs.map(pastedCardHtml).join('')}</div>${coachCached()?.games.length ? '<h2 class="games-notes-h">Reviewed by Claude</h2>' : ''}`;
+}
+
+function wirePaste() {
+  const text = document.getElementById('pg-text') as HTMLTextAreaElement | null;
+  const step = document.getElementById('pg-step');
+  if (!text || !step) return;
+  const read = () => {
+    try {
+      parsed = parsePgn(text.value);
+    } catch (e) {
+      parsed = null;
+      step.innerHTML = `<p class="pg-error">${esc((e as Error).message)}</p>`;
+      return;
+    }
+    const p = parsed;
+    const n = Math.ceil(p.sans.length / 2);
+    const res = p.resultTag === '*' ? 'no result' : p.resultTag.replace('1/2-1/2', '½–½');
+    step.innerHTML = `<div class="pg-found">
+        <p><b>${esc(p.white.name)}</b>${p.white.rating ? ` <span class="muted">${p.white.rating}</span>` : ''} (White) vs <b>${esc(p.black.name)}</b>${p.black.rating ? ` <span class="muted">${p.black.rating}</span>` : ''} (Black) · ${n} moves · ${res}${p.opening ? ` · ${esc(p.opening)}` : ''}</p>
+        <p class="small">Which side were you?${p.guess ? ' (Guessed from your chess.com name.)' : ''}</p>
+        <div class="pg-actions">
+          <button class="${p.guess === 'white' ? 'primary' : ''}" data-side="white">I was White</button>
+          <button class="${p.guess === 'black' ? 'primary' : ''}" data-side="black">I was Black</button>
+        </div>
+      </div>`;
+    step.querySelectorAll<HTMLButtonElement>('[data-side]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const id = addPasted(p, b.dataset.side as 'white' | 'black');
+        logEvent('game_paste', { moves: p.sans.length, side: b.dataset.side });
+        parsed = null;
+        void runPasteAnalysis();
+        location.hash = `#/games/${id}`;
+      }),
+    );
+  };
+  document.getElementById('pg-read')!.addEventListener('click', read);
+  text.addEventListener('paste', () => window.setTimeout(read, 0));
+}
+
+/** #/games/pg…: the review, or its progress while the engine is still at work. */
+function routePasted(ctx: GamesContext, id: string, ply: number) {
+  const g = pastedGames()[id];
+  if (!g) {
+    return ctx.shell(`<div class="games-page"><a class="back" href="#/games">← My games</a><div class="card"><p>This game isn't here any more.</p></div></div>`);
+  }
+  const r = pastedReview(g);
+  if (r) return renderGame(ctx, r, ply);
+  const opp = g.me === 'white' ? g.black : g.white;
+  ctx.shell(`<div class="games-page">
+      <a class="back" href="#/games">← My games</a>
+      <h1>You vs ${esc(opp.name)}</h1>
+      <div class="card"><div id="pgp-${g.id}" class="pg-progress">${progressHtml(g)}</div>
+      <p class="small muted">You can leave this page: the engine carries on while the app is open, and the review appears in My games when it's done.</p></div>
+    </div>`);
+  void runPasteAnalysis();
+  unsubscribe = onPasteProgress((pid) => {
+    if (pid !== id) return;
+    const fresh = pastedGames()[id];
+    if (!fresh) return;
+    if (isReady(fresh)) return routeGames(ctx, ['games', id], new URLSearchParams());
+    const el = document.getElementById(`pgp-${id}`);
+    if (el) el.innerHTML = progressHtml(fresh);
+  });
 }
 
 // ---------------------------------------------------------------- one game
@@ -123,12 +261,12 @@ function renderGame(ctx: GamesContext, g: GameReview, ply: number) {
     <div class="games-page game-review">
       <div class="gr-top">
         <a class="back" href="#/games">← My games</a>
-        <button id="gnote-open" class="chip note-open" title="Write down what you understand here (key: N)">✎ Note</button>
+        <span>${'pasted' in g ? '<button id="gdelete" class="chip">Delete</button> ' : ''}<button id="gnote-open" class="chip note-open" title="Write down what you understand here (key: N)">✎ Note</button></span>
       </div>
       <div class="gr-title">
-        <h1>You vs ${esc(opp.name)} <span class="muted">${opp.rating}</span></h1>
-        <span class="tag res-${g.result}">${RESULT[g.result]} ${esc(g.how)}</span>
-        <span class="small muted">${dateText(g.date)} · ${esc(g.timeControl)} · ${esc(g.opening)} · <a href="${esc(g.url)}" target="_blank" rel="noopener">on chess.com</a></span>
+        <h1>You vs ${esc(opp.name)} ${opp.rating ? `<span class="muted">${opp.rating}</span>` : ''}</h1>
+        <span class="tag res-${g.result}">${RESULT[g.result]}${g.result === 'none' ? '' : ` ${esc(g.how)}`}</span>
+        <span class="small muted">${[dateText(g.date), g.timeControl, g.opening].filter(Boolean).map(esc).join(' · ')}${g.url ? ` · <a href="${esc(g.url)}" target="_blank" rel="noopener">on ${g.url.includes('lichess') ? 'lichess' : 'chess.com'}</a>` : ''}${'pasted' in g ? ' · reviewed by the engine' : ''}</span>
       </div>
       <div class="gr-main">
         <div class="study" id="game-study">
@@ -155,7 +293,7 @@ function renderGame(ctx: GamesContext, g: GameReview, ply: number) {
     c.move(m.san);
     fens.push(c.fen());
   }
-  view = { g, board: new Board(document.getElementById('gboard')!), ply: Math.max(0, Math.min(ply, g.moves.length)), fens };
+  view = { g, board: new Board(document.getElementById('gboard')!), ply: Math.max(0, Math.min(ply, g.moves.length)), fens, ctx, trying: 0 };
   const v = view;
   v.board.show(fens[v.ply], { interactive: false, orientation: g.me });
   const to = (p: number) => () => goTo(Math.max(0, Math.min(g.moves.length, p)));
@@ -164,6 +302,11 @@ function renderGame(ctx: GamesContext, g: GameReview, ply: number) {
   document.getElementById('gnext')!.addEventListener('click', () => to(v.ply + 1)());
   document.getElementById('glast')!.addEventListener('click', () => to(g.moves.length)());
   document.getElementById('gnote-open')!.addEventListener('click', openNote);
+  document.getElementById('gdelete')?.addEventListener('click', () => {
+    if (!confirm('Delete this game and its review?')) return;
+    deletePasted(g.id);
+    location.hash = '#/games';
+  });
   setSpot(() =>
     view === v
       ? {
@@ -191,6 +334,7 @@ function openNote() {
 function goTo(ply: number) {
   const v = view!;
   v.ply = ply;
+  v.trying = 0;
   history.replaceState(null, '', `#/games/${v.g.id}${ply ? `?ply=${ply}` : ''}`);
   drawGame();
 }
@@ -242,9 +386,64 @@ function drawGame() {
       ${m.thinking ? `<p class="gr-thinking"><b>What they were probably thinking:</b> ${esc(m.thinking)}</p>` : ''}
       ${showBest ? `<p class="small">Better: <b class="key-blue">${esc(m.best!.san)}</b> (the blue arrow).</p>` : ''}
       ${time ? `<p class="small muted gr-clock ${m.clock !== undefined && m.clock < 60 && isMine(g, m) ? 'low' : ''}">⏱ ${time}</p>` : ''}
+      ${'pasted' in g && isMine(g, m) && (m.mark === 'blunder' || m.mark === 'mistake' || m.mark === 'missed') ? `<p><button id="gtry" class="chip try-chip">↺ Try it: what would you play here?</button></p>` : ''}
     </div>
     ${ply === g.moves.length ? `<div class="note"><p><b>${RESULT[g.result]} ${esc(g.how)}.</b> <button class="chip" id="gsum">Read the summary</button></p></div>` : ''}`;
   document.getElementById('gsum')?.addEventListener('click', () => goTo(0));
+  document.getElementById('gtry')?.addEventListener('click', () => startTry(ply));
+}
+
+// ---------------------------------------------------------------- Try it
+
+/** Back to the position before your mistake: play a better move, judged by the engine. */
+function startTry(ply: number) {
+  const v = view!;
+  const r = v.g as PastedReview;
+  const m = r.moves[ply - 1];
+  v.trying = ply;
+  document.getElementById('gevalchip')!.innerHTML = '<span class="muted">Your move: no numbers until you play.</span>';
+  v.board.show(v.fens[ply - 1], { interactive: true, orientation: r.me, onMove: (mv) => void judgeTry(ply, mv) });
+  const note = document.getElementById('gnote')!;
+  note.innerHTML = `<div class="note gr-note try-note">
+      <p class="note-head"><b>Your move, ${Math.ceil(ply / 2)}${ply % 2 ? '.' : '…'}</b> <span class="muted">In the game you played ${esc(m.san)}.</span></p>
+      <p>What does their last move attack? Can you take something for free? Then play the move you think is best.</p>
+      <p><button id="gtry-back" class="chip">Back to the game</button></p>
+    </div>`;
+  document.getElementById('gtry-back')!.addEventListener('click', () => goTo(ply));
+}
+
+async function judgeTry(ply: number, mv: Move) {
+  const v = view!;
+  const r = v.g as PastedReview;
+  const stored = pastedGames()[r.id];
+  if (!stored) return;
+  const pos = positionAt(stored, ply);
+  v.board.freeze();
+  const note = document.getElementById('gnote')!;
+  note.innerHTML = `<div class="note gr-note try-note"><p class="muted">Checking ${esc(mv.san)}…</p></div>`;
+  const after = new Chess(mv.after);
+  let score = null;
+  let pv: string[] = [];
+  if (!after.isGameOver()) {
+    await v.ctx.engineReady;
+    const a = await v.ctx.engine.analyse(mv.after, { depth: 12 });
+    score = a.lines[0]?.score ?? null;
+    pv = a.lines[0]?.pv ?? [];
+  }
+  if (view !== v || v.trying !== ply) return; // left meanwhile
+  const verdict = gradeMove(pos, mv, { score, pv, mated: after.isCheckmate(), stalemate: after.isStalemate() });
+  v.board.shapes(verdict.shapes);
+  const ok = verdict.outcome !== 'miss';
+  store.recordReview(pos, ok);
+  logEvent('game_try', { game: r.id, ply, outcome: verdict.outcome });
+  note.innerHTML = `<div class="note gr-note try-note ${ok ? 'try-good' : 'try-miss'}">
+      <p class="note-head"><b>${ok ? '✓' : '✗'} ${esc(verdict.headline)}</b></p>
+      ${verdict.details.map((d) => `<p>${esc(d)}</p>`).join('')}
+      ${ok ? '' : '<p class="small muted">This position comes back in your Fast move review tomorrow.</p>'}
+      <p><button id="gtry-again" class="chip">Try again</button> <button id="gtry-back" class="chip">Back to the game</button></p>
+    </div>`;
+  document.getElementById('gtry-again')!.addEventListener('click', () => startTry(ply));
+  document.getElementById('gtry-back')!.addEventListener('click', () => goTo(ply));
 }
 
 function summaryHtml(g: GameReview): string {
