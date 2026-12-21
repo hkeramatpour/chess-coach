@@ -30,6 +30,7 @@ import {
   type ConvIdea,
   type ConvQuestion,
 } from './convert.ts';
+import { spaceAsk, spaceCount, spaceIdeaText, spaceQuestion, type SpaceIdea } from './space.ts';
 import { PLAN_KINDS, PLAN_LABEL, planQuestion, type PlanKind } from './plan.ts';
 import { endgameAsk, endgamePositions, endgameRecord, goodMoves, kpkJudge, loadEndgames, squareAnswer } from './endgames.ts';
 import { countQuestion, devAsk, devQuestion, ideaText as devIdeaText, type DevIdea } from './develop.ts';
@@ -66,6 +67,7 @@ export function routeStrategy(c: StrategyContext, parts: string[]) {
   const topic = topicsOf(m).find((t) => t.id === id);
   if (section === 'learn' && topic) return renderLearn(m, topic);
   if (section === 'use' && hasUse(m)) return renderUsePractice(m, topic && useDrills(topic).length ? topic : null);
+  if (section === 'practice' && m.id === 'space') return renderSpacePractice(m, topic && topic.drills.length ? topic : null);
   if (section === 'practice' && m.id === 'plan') return renderPlanPractice(m, topic && topic.drills.length ? topic : null);
   if (section === 'practice' && m.id === 'endgames') return renderEndgamePractice(m, topic && topic.drills.length ? topic : null);
   if (section === 'practice' && m.id === 'development') return renderDevPractice(m, topic && topic.drills.length ? topic : null);
@@ -98,7 +100,7 @@ function topicStatus(t: Topic): string {
     if (s.seen) {
       parts.push(`${s.seen} position${s.seen > 1 ? 's' : ''}`);
       // Tapping drills are "spotted"; the ones you answer by playing or choosing are "right".
-      const word = t.drills.every((d) => !d.mode && !['worst', 'improve'].includes(d.id) && !/^(trade|opp|conv|dev|eg|plan)-/.test(d.id)) ? 'spotted' : 'right';
+      const word = t.drills.every((d) => !d.mode && !['worst', 'improve'].includes(d.id) && !/^(trade|opp|conv|dev|eg|plan|space)-/.test(d.id)) ? 'spotted' : 'right';
       if (s.rate !== null) parts.push(`<b class="${s.rate >= 0.8 ? 'st-good' : s.rate >= 0.5 ? 'st-ok' : 'st-low'}">${Math.round(100 * s.rate)}%</b> ${word} lately`);
     } else parts.push('<span class="muted">not practised yet</span>');
   } else parts.push('<span class="muted">reading only, for now</span>');
@@ -285,6 +287,17 @@ function findingsFor(pos: DrillPosition, drill: Drill): Finding[] {
       },
     ];
   }
+  if (drill.id === 'space-count') {
+    const q = spaceCount(pos);
+    if (!q || q.answer === 'equal') return [];
+    const sq = q.answer === 'w' ? q.w : q.b;
+    return [{ drill: drill.id, side: q.answer, squares: sq.length ? sq : ['e4'], text: q.text.join(' ') }];
+  }
+  if (drill.id === 'space-gain' || drill.id === 'space-free') {
+    const q = spaceQuestion(pos, drill.id.slice(6) as SpaceIdea);
+    if (!q) return [];
+    return [{ drill: drill.id, side: turnOf(pos.fen), squares: [q.engine.from], text: `The engine's move: ${q.engineText}`, arrows: [{ orig: q.engine.from, dest: q.engine.to }] }];
+  }
   if (drill.id === 'plan-pick') {
     const q = planQuestion(pos);
     if (!q) return [];
@@ -410,7 +423,7 @@ function pickPositions(pool: DrillPosition[], drills: Drill[], n: number, maxAns
 }
 
 const turnOf = (fen: string) => (fen.split(' ')[1] === 'b' ? 'b' : 'w');
-const whose = (f: Finding, fen: string) => (f.drill === 'dev-count' ? 'The count' : f.side === turnOf(fen) ? 'Yours' : 'Theirs');
+const whose = (f: Finding, fen: string) => (f.drill === 'dev-count' || f.drill === 'space-count' ? 'The count' : f.side === turnOf(fen) ? 'Yours' : 'Theirs');
 const brushOf = (d: Drill): Shape['brush'] => (d.kind === 'good' ? 'green' : 'red');
 
 function showPosition(board: Board, pos: DrillPosition) {
@@ -465,7 +478,7 @@ function renderLearn(m: Module, t: Topic) {
                 <ul class="st-findings" id="st-ex-list"></ul>
                 <div class="st-actions">
                   <button class="button" id="st-ex-next" disabled>Another example</button>
-                  <a class="button primary" href="#/s/${m.id}/practice/${t.id}">${['worst-piece', 'opponent', 'trades', 'convert', 'development', 'endgames', 'plan'].includes(m.id) ? 'Practise this' : 'Spot it'}</a>
+                  <a class="button primary" href="#/s/${m.id}/practice/${t.id}">${['worst-piece', 'opponent', 'trades', 'convert', 'development', 'endgames', 'plan', 'space'].includes(m.id) ? 'Practise this' : 'Spot it'}</a>
                   ${hasUse(m) && useDrills(t).length ? `<a class="button primary" href="#/s/${m.id}/use/${t.id}">Use it</a>` : ''}
                 </div>
               </div>
@@ -2107,6 +2120,86 @@ function renderPlanPractice(m: Module, t: Topic | null) {
   );
 }
 
+// ---------------------------------------------------------------- Practice: Space
+
+function spaceCountItem(pos: DrillPosition): MoveItem | null {
+  const q = spaceCount(pos);
+  if (!q) return null;
+  const answers = ['w', 'equal', 'b'] as const;
+  return {
+    pos,
+    ask: 'Count the squares in the other half of the board that each side\'s pawns attack. Who has more space (by three or more)?',
+    marks: [],
+    record: 'space-count',
+    choices: ['White has more', 'About equal', 'Black has more'],
+    choose(k) {
+      const ok = answers[k] === q.answer;
+      const right = q.answer === 'equal' ? 'about equal' : `${SIDE_NAME[q.answer]} has more space`;
+      return {
+        solved: ok,
+        head: ok ? `✓ Right: ${right}.` : `Not this time: ${right}.`,
+        lines: q.text,
+        shapes: [...q.w.map((s) => ({ orig: s, brush: 'green' as const })), ...q.b.map((s) => ({ orig: s, brush: 'red' as const }))],
+      };
+    },
+  };
+}
+
+function spacePlayItem(pos: DrillPosition, idea: SpaceIdea): MoveItem | null {
+  const q = spaceQuestion(pos, idea);
+  if (!q) return null;
+  const goal = idea === 'gain' ? 'gain space' : 'free your position (a trade of pieces or a pawn break)';
+  return {
+    pos,
+    ask: spaceAsk(q),
+    marks: [],
+    record: `space-${idea}` as Drill['id'],
+    engine: q.engine,
+    engineText: q.engineText,
+    judge(move, verdict) {
+      const text = spaceIdeaText(idea, pos.fen, move);
+      const safe = verdict.outcome !== 'miss' || move.san === q.engine.san;
+      const engineNote = q.engine.san === move.san ? 'That is the engine\'s move too.' : `The engine's way: ${q.engineText}`;
+      if (text && safe) return { solved: true, head: `✓ ${move.san}: good.`, lines: [text, engineNote] };
+      if (text) return { solved: false, head: `${move.san} has the right idea, but it doesn't work here.`, lines: [text, ...verdict.details] };
+      return safe
+        ? { solved: false, head: `${move.san} is a fine move, but it doesn't ${goal}.`, lines: [] }
+        : { solved: false, head: `${move.san} doesn't work here: the engine doesn't like it.`, lines: verdict.details };
+    },
+  };
+}
+
+function renderSpacePractice(m: Module, t: Topic | null) {
+  logEvent('strategy_page', { module: m.id, page: 'practice', topic: t?.id ?? 'all' });
+  const drills = (t ? t.drills : topicsOf(m).flatMap((x) => x.drills)).map((d) => d.id);
+  renderMoveRound(
+    m,
+    t ? t.id : 'practice',
+    {
+      title: `<b>${esc(t ? t.drills[0].label : 'Space')}</b> · ${t ? esc(t.title) : 'everything in this module'}`,
+      learn: t ? { href: `#/s/${m.id}/learn/${t.id}`, text: 'Learn this first' } : undefined,
+      again: ['s', m.id, 'practice', ...(t ? [t.id] : [])],
+      summary: (right, n) =>
+        right >= n * 0.8
+          ? 'Very good: you see who has room and what to do about it.'
+          : right >= n * 0.5
+            ? 'Good progress. Count the pawns\' squares in the other half: after a few rounds you will see it at a glance.'
+            : 'Space takes practice to see. Count it every time: the squares in the other half that the pawns attack.',
+    },
+    (token) =>
+      loadPool().then((pool) =>
+        pickMoveItems(pool, ROUND, drills.length > 1 ? 4 : ROUND, token, (pos, turn) => {
+          for (let k = 0; k < drills.length; k++) {
+            const d = drills[(k + turn) % drills.length];
+            const item = d === 'space-count' ? spaceCountItem(pos) : spacePlayItem(pos, d.slice(6) as SpaceIdea);
+            if (item) return item;
+          }
+          return null;
+        }),
+      ),
+  );
+}
+
 /** The Strategy card on the Home page: the next idea to read, or a practice round. */
 export function strategyHomeCard(): string {
   const p = strategyProgress();
@@ -2116,7 +2209,7 @@ export function strategyHomeCard(): string {
   const practised = Object.values(p.drills).reduce((n, s) => n + s.seen, 0);
   return `<section class="card today-card strategy">
       <div class="tc-head"><span class="tc-icon">🧭</span><h2>Strategy</h2></div>
-      <p>Weaknesses on both sides, the best squares for your pieces, pawn structures and breaks, good and bad trades, what your opponent wants, what to do when nothing is happening, how to win a won game, how to use time in the opening, simple endgames, and finding the plan. ${read} of ${total} ideas read${practised ? `, ${practised} positions practised` : ''}.</p>
+      <p>Weaknesses on both sides, the best squares for your pieces, pawn structures and breaks, good and bad trades, what your opponent wants, what to do when nothing is happening, how to win a won game, how to use time in the opening, simple endgames, finding the plan, and space. ${read} of ${total} ideas read${practised ? `, ${practised} positions practised` : ''}.</p>
       ${next ? `<a class="button primary" href="#/s/${next.m.id}/learn/${next.t.id}">Next idea: ${esc(next.t.title)}</a>` : ''}
       <a class="button" href="#/s/weaknesses/practice">Spot the weaknesses</a>
       <a class="button" href="#/s/placement/practice">Spot good and bad pieces</a>
@@ -2128,5 +2221,6 @@ export function strategyHomeCard(): string {
       <a class="button" href="#/s/development/practice">Development and the initiative</a>
       <a class="button" href="#/s/endgames/practice">Simple endgames</a>
       <a class="button" href="#/s/plan/practice">What's the plan?</a>
+      <a class="button" href="#/s/space/practice">Who has more space?</a>
     </section>`;
 }
