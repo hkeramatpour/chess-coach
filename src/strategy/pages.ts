@@ -13,6 +13,7 @@ import { loadPool } from '../pool.ts';
 import { store } from '../store.ts';
 import { bindIdeas, closeIdea, esc, ideaChips, paras } from '../openings/ui.ts';
 import { detect, type Finding } from './detect.ts';
+import { breakQuestion, asBreak, type BreakQuestion } from './pawns.ts';
 import { PIECE_NAME, bestEffect, engineText, planText, worstQuestion, type WorstQuestion } from './activity.ts';
 import { MODULES, moduleById, topicsOf, type Drill, type Module, type Topic } from './topics.ts';
 import { RECENT, markRead, recordAnswer, strategyProgress, topicStats } from './store.ts';
@@ -43,6 +44,7 @@ export function routeStrategy(c: StrategyContext, parts: string[]) {
   const topic = topicsOf(m).find((t) => t.id === id);
   if (section === 'learn' && topic) return renderLearn(m, topic);
   if (section === 'practice' && m.id === 'worst-piece') return renderWorstPractice(m);
+  if (section === 'practice' && topic?.drills.some((d) => d.mode === 'play')) return renderBreakPractice(m, topic);
   if (section === 'practice') return renderPractice(m, topic && topic.drills.length ? topic : null);
   return renderModule(m);
 }
@@ -82,7 +84,6 @@ function meter(t: Topic): string {
 // ---------------------------------------------------------------- the hub
 
 const COMING = [
-  { name: 'Pawn breaks and pawn structures', text: 'Which pawn move opens the position for you, and what each structure asks you to do.' },
   { name: 'Good and bad trades', text: 'Which pieces to trade and which to keep: trade your bad pieces, their good ones, and trade when you are ahead.' },
   { name: 'What does my opponent want?', text: 'Prophylaxis: find the opponent\'s plan or threat before it comes, and stop it with one quiet move.' },
 ];
@@ -109,6 +110,9 @@ function renderHub() {
 
 // ---------------------------------------------------------------- the module page frame
 
+/** Topics practised by playing a move (on their own page), not by tapping. */
+const playTopics = (m: Module) => topicsOf(m).filter((t) => t.drills.some((d) => d.mode === 'play'));
+
 function frame(m: Module, active: string, content: string): HTMLElement {
   const p = strategyProgress();
   ctx.shell(`
@@ -120,7 +124,8 @@ function frame(m: Module, active: string, content: string): HTMLElement {
         </div>
         <nav class="op-sections">
           <a href="#/s/${m.id}" class="${active === 'overview' ? 'on' : ''}">Overview</a>
-          <a href="#/s/${m.id}/practice" class="${active === 'practice' ? 'on' : ''}">Practice: everything</a>
+          <a href="#/s/${m.id}/practice" class="${active === 'practice' ? 'on' : ''}">${playTopics(m).length ? 'Practice: spot it' : 'Practice: everything'}</a>
+          ${playTopics(m).map((t) => `<a href="#/s/${m.id}/practice/${t.id}" class="${active === 'play-' + t.id ? 'on' : ''}">${esc(t.drills[0].label)}</a>`).join('')}
           ${m.groups
             .map(
               (g) => `<div class="st-nav-group">${esc(g.title)}</div>${g.topics
@@ -149,7 +154,10 @@ function renderModule(m: Module) {
       ${paras(m.intro)}
       <p class="small muted">In every position, ask both questions:</p>
       <ol class="st-questions">${m.questions.map((q) => `<li>${esc(q)}</li>`).join('')}</ol>
-      <a class="button primary" href="#/s/${m.id}/practice">Practise everything (10 positions)</a>
+      <div class="st-actions">
+        <a class="button primary" href="#/s/${m.id}/practice">${playTopics(m).length ? 'Spot it: everything' : 'Practise everything'} (10 positions)</a>
+        ${playTopics(m).map((t) => `<a class="button primary" href="#/s/${m.id}/practice/${t.id}">${esc(t.drills[0].label)} (10 positions)</a>`).join('')}
+      </div>
     </section>
     ${m.groups
       .map(
@@ -192,6 +200,20 @@ interface Item {
 
 /** What a drill finds in a position. The worst-piece drills need the position's engine lines. */
 function findingsFor(pos: DrillPosition, drill: Drill): Finding[] {
+  if (drill.id === 'break') {
+    const q = breakQuestion(pos);
+    if (!q) return [];
+    const others = q.all.filter((b) => b.san !== q.engine.san).map((b) => b.san);
+    return [
+      {
+        drill: 'break',
+        side: turnOf(pos.fen),
+        squares: [q.engine.to],
+        text: `The engine's break: ${q.engine.text}${others.length ? ` (Other breaks here: ${others.join(', ')}.)` : ''}`,
+        arrows: [{ orig: q.engine.from, dest: q.engine.to }],
+      },
+    ];
+  }
   if (drill.id !== 'worst' && drill.id !== 'improve') return detect(pos.fen, drill.id);
   const q = worstQuestion(pos);
   if (!q) return [];
@@ -339,7 +361,7 @@ function renderLearn(m: Module, t: Topic) {
 const ROUND = 10;
 
 function renderPractice(m: Module, t: Topic | null) {
-  const drills = t ? t.drills : topicsOf(m).flatMap((x) => x.drills);
+  const drills = (t ? t.drills : topicsOf(m).flatMap((x) => x.drills)).filter((d) => d.mode !== 'play');
   logEvent('strategy_page', { module: m.id, page: 'practice', topic: t?.id ?? 'all' });
   frame(
     m,
@@ -756,6 +778,200 @@ function runWorstRound(m: Module, board: Board, items: WorstItem[], token: numbe
   show();
 }
 
+// ---------------------------------------------------------------- Practice: Find the break
+
+interface BreakItem {
+  pos: DrillPosition;
+  q: BreakQuestion;
+}
+
+/** Quiet positions where one of the engine's two best moves is a pawn break: a third from your games. */
+function pickBreaks(pool: DrillPosition[], n: number): BreakItem[] {
+  const recent = new Set(strategyProgress().seen);
+  const items: BreakItem[] = [];
+  const take = (list: DrillPosition[], quota: number, skipRecent: boolean) => {
+    for (const pos of list) {
+      if (items.length >= quota) break;
+      if ((skipRecent && recent.has(pos.id)) || items.some((i) => i.pos.id === pos.id)) continue;
+      const q = breakQuestion(pos);
+      if (q) items.push({ pos, q });
+    }
+  };
+  take(shuffle(store.myGames().positions), Math.ceil(n / 3), true);
+  take(shuffle(pool), n, true);
+  if (items.length < n) take(shuffle(pool), n, false);
+  return shuffle(items);
+}
+
+function renderBreakPractice(m: Module, t: Topic) {
+  const drill = t.drills.find((d) => d.mode === 'play')!;
+  logEvent('strategy_page', { module: m.id, page: 'practice', topic: t.id });
+  frame(
+    m,
+    'play-' + t.id,
+    `<div class="op-tabs"><span class="st-practice-title"><b>${esc(drill.label)}</b> · play the pawn move that opens the game</span><a href="#/s/${m.id}/learn/${t.id}">Learn this first</a></div>
+    <div class="study st-board">
+      <div class="board-wrap"><div id="st-board" class="board"></div></div>
+      <div class="study-side">
+        <div class="st-count small muted" id="st-count"></div>
+        <p class="st-ask" id="st-ask">Loading positions…</p>
+        <p class="small muted" id="st-pos"></p>
+        <ul class="st-findings" id="st-list"></ul>
+        <div class="st-actions">
+          <button class="button" id="st-retry" hidden>Try another move</button>
+          <button class="button" id="st-idea" hidden>Show the idea</button>
+          <button class="button primary" id="st-next" hidden>Next position</button>
+        </div>
+      </div>
+    </div>`,
+  );
+  const board = new Board(document.getElementById('st-board')!);
+  const token = pageToken;
+  loadPool().then((pool) => {
+    if (token !== pageToken) return;
+    const items = pickBreaks(pool, ROUND);
+    if (!items.length) {
+      document.getElementById('st-ask')!.textContent = 'No positions found right now: try again later.';
+      return;
+    }
+    runBreakRound(m, t, board, items, token);
+  });
+}
+
+function runBreakRound(m: Module, t: Topic, board: Board, items: BreakItem[], token: number) {
+  let i = 0;
+  let tries = 0;
+  let solvedCount = 0;
+  let busy = false;
+  const $ = (id: string) => document.getElementById(id)!;
+  const retryBtn = $('st-retry') as HTMLButtonElement;
+  const ideaBtn = $('st-idea') as HTMLButtonElement;
+  const nextBtn = $('st-next') as HTMLButtonElement;
+  const live = () => token === pageToken;
+  const orientation = (fen: string) => (turnOf(fen) === 'w' ? 'white' : 'black');
+
+  const play = () => {
+    const { pos } = items[i];
+    board.show(pos.fen, {
+      interactive: true,
+      onMove: (mv) => void onMove(mv),
+      orientation: orientation(pos.fen),
+      lastMove: pos.last ? [pos.last.from, pos.last.to] : undefined,
+    });
+    retryBtn.hidden = ideaBtn.hidden = nextBtn.hidden = true;
+  };
+
+  const show = () => {
+    const { pos } = items[i];
+    tries = 0;
+    $('st-count').textContent = `Position ${i + 1} of ${items.length}`;
+    $('st-ask').innerHTML = 'Find a <b>pawn break</b>: play a pawn move that attacks one of their pawns and opens lines for your pieces.';
+    $('st-pos').innerHTML = positionLabel(pos);
+    $('st-list').innerHTML = '';
+    play();
+  };
+
+  const onMove = async (move: Move) => {
+    if (!live() || busy) return;
+    busy = true;
+    const { pos, q } = items[i];
+    tries++;
+    board.freeze();
+    $('st-list').innerHTML = '<li class="small muted">Checking your move with the engine…</li>';
+    const after = await analyseAfter(move);
+    busy = false;
+    if (!live() || items[i].pos !== pos) return;
+    const verdict = gradeMove(pos, move, after);
+    const b = asBreak(pos.fen, move);
+    const safe = verdict.outcome !== 'miss';
+    const solved = !!b && safe;
+    if (tries === 1) {
+      if (solved) solvedCount++;
+      recordAnswer('break', pos.id, solved);
+      logEvent('strategy_answer', { drill: 'break', pos: pos.id, move: move.san, isBreak: !!b, loss: Math.round(verdict.loss) });
+    }
+    const engineNote = q.engine.san === move.san ? 'That is the engine\'s choice too.' : `The engine's break: ${q.engine.text}`;
+    let head: string;
+    let lines: string[];
+    if (solved) {
+      head = `✓ ${move.san}: a good break.`;
+      lines = [b!.text, engineNote];
+    } else if (b) {
+      head = `${move.san} is a break, but it doesn't work here.`;
+      lines = [b.text, ...verdict.details];
+    } else {
+      head =
+        move.piece === 'p'
+          ? move.captured
+            ? `${move.san} takes a pawn: that is a trade, not a break. A break steps up to an enemy pawn first.`
+            : `${move.san} is a pawn move, but it doesn't touch any of their pawns, so it opens nothing yet.`
+          : `${move.san} is a piece move: here, look for a pawn move that attacks one of their pawns.`;
+      lines = safe ? [] : verdict.details;
+    }
+    $('st-list').innerHTML = `<li class="st-verdict ${solved ? 'ok' : ''}">${esc(head)}</li>${lines
+      .map((l) => `<li class="st-f ${solved ? 'found' : 'missed'}">${esc(l)}</li>`)
+      .join('')}`;
+    board.shapes([
+      { orig: move.from as Square, dest: move.to as Square, brush: solved ? 'green' : 'blue' },
+      ...(b ? b.targets.map((s) => ({ orig: s, brush: 'yellow' as const })) : []),
+      ...(safe ? [] : verdict.shapes.filter((x) => x.brush === 'red')),
+    ]);
+    retryBtn.hidden = ideaBtn.hidden = solved;
+    nextBtn.hidden = false;
+    nextBtn.textContent = i + 1 < items.length ? 'Next position' : 'See your round';
+  };
+
+  const showIdea = () => {
+    const { pos, q } = items[i];
+    board.show(pos.fen, { interactive: false, orientation: orientation(pos.fen), lastMove: pos.last ? [pos.last.from, pos.last.to] : undefined });
+    board.shapes([
+      { orig: q.engine.from, dest: q.engine.to, brush: 'green' },
+      ...q.engine.targets.map((s) => ({ orig: s, brush: 'yellow' as const })),
+    ]);
+    const others = q.all.filter((x) => x.san !== q.engine.san).map((x) => x.san);
+    $('st-list').insertAdjacentHTML(
+      'beforeend',
+      `<li class="st-f found">The engine's break: ${esc(q.engine.text)}${others.length ? ` Your other breaks here: ${esc(others.join(', '))}.` : ''}</li>`,
+    );
+    ideaBtn.hidden = true;
+    retryBtn.hidden = false;
+  };
+
+  const finish = () => {
+    $('st-content').innerHTML = `<section class="card st-done">
+        <h2>Round done: ${solvedCount} of ${items.length} breaks found on the first try</h2>
+        <p>${
+          solvedCount >= items.length * 0.8
+            ? 'Very good: you see where the position opens. In your games, ask the same question when nothing is happening.'
+            : solvedCount >= items.length * 0.5
+              ? 'Good progress. Another round will make it quicker to see.'
+              : 'Breaks take practice. Look for pawns that can step up to touch an enemy pawn, then ask which file would open.'
+        }</p>
+        <div class="st-actions">
+          <a class="button primary" href="#/s/${m.id}/practice/${t.id}" id="st-again">Another round</a>
+          <a class="button" href="#/s/${m.id}/learn/${t.id}">Back to the idea</a>
+          <a class="button" href="#/s/${m.id}">All ideas</a>
+        </div>
+      </section>`;
+    document.getElementById('st-again')!.addEventListener('click', (e) => {
+      e.preventDefault();
+      routeStrategy(ctx, ['s', m.id, 'practice', t.id]);
+    });
+  };
+
+  retryBtn.addEventListener('click', () => {
+    $('st-list').innerHTML = '';
+    play();
+  });
+  ideaBtn.addEventListener('click', showIdea);
+  nextBtn.addEventListener('click', () => {
+    i++;
+    if (i < items.length) show();
+    else finish();
+  });
+  show();
+}
+
 /** The Strategy card on the Home page: the next idea to read, or a practice round. */
 export function strategyHomeCard(): string {
   const p = strategyProgress();
@@ -765,10 +981,11 @@ export function strategyHomeCard(): string {
   const practised = Object.values(p.drills).reduce((n, s) => n + s.seen, 0);
   return `<section class="card today-card strategy">
       <div class="tc-head"><span class="tc-icon">🧭</span><h2>Strategy</h2></div>
-      <p>Weaknesses on both sides, the best squares for your pieces, and what to do when nothing is happening. ${read} of ${total} ideas read${practised ? `, ${practised} positions practised` : ''}.</p>
+      <p>Weaknesses on both sides, the best squares for your pieces, pawn structures and breaks, and what to do when nothing is happening. ${read} of ${total} ideas read${practised ? `, ${practised} positions practised` : ''}.</p>
       ${next ? `<a class="button primary" href="#/s/${next.m.id}/learn/${next.t.id}">Next idea: ${esc(next.t.title)}</a>` : ''}
       <a class="button" href="#/s/weaknesses/practice">Spot the weaknesses</a>
       <a class="button" href="#/s/placement/practice">Spot good and bad pieces</a>
       <a class="button" href="#/s/worst-piece/practice">Improve your worst piece</a>
+      <a class="button" href="#/s/pawns/practice/breaks">Find the break</a>
     </section>`;
 }

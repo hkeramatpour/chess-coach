@@ -27,7 +27,12 @@ export type DrillId =
   | 'king-passive'
   // improve your worst piece (found by activity.ts: they need the engine lines of a position)
   | 'worst'
-  | 'improve';
+  | 'improve'
+  // pawn breaks and structures
+  | 'passed'
+  | 'chain-base'
+  | 'majority'
+  | 'break';
 
 export interface Finding {
   drill: DrillId;
@@ -570,6 +575,114 @@ function kingPassive(pos: Pos): Finding[] {
   return out;
 }
 
+// ---------------------------------------------------------------- pawn structures
+
+/** No enemy pawn ahead of it on its own file or the files next to it: nothing but pieces can stop it. */
+function passed(pos: Pos): Finding[] {
+  const out: Finding[] = [];
+  for (const p of pos.pieces.filter((x) => x.type === 'p')) {
+    const c = p.color;
+    const f = fileOf(p.square);
+    const r = rel(c, rankOf(p.square));
+    const stoppers = [f - 1, f, f + 1].flatMap((ff) => pos.pawnsOnFile(other(c), ff)).filter((e) => rel(c, rankOf(e.square)) > r);
+    if (stoppers.length) continue;
+    // A pawn behind another of its own on the same file isn't the passed pawn: the front one is.
+    if (pos.pawnsOnFile(c, f).some((o) => rel(c, rankOf(o.square)) > r)) continue;
+    const guarded = pos.attackers(p.square, c).some((s) => pos.at(s)?.type === 'p');
+    const toGo = 8 - r;
+    out.push({
+      drill: 'passed',
+      side: c,
+      squares: [p.square],
+      text: `The ${SIDE[c]} pawn on ${p.square} is passed: no ${SIDE[other(c)]} pawn can stop it on the way to ${FILES[f]}${abs(c, 8)}, ${toGo} square${toGo > 1 ? 's' : ''} away${guarded ? ', and a pawn guards it' : ''}.`,
+    });
+  }
+  return out;
+}
+
+/**
+ * The base of a locked pawn chain: pawns guarding each other on a diagonal, the front one blocked
+ * by an enemy pawn. The base is the one no pawn guards, so that's where the chain is attacked.
+ */
+function chainBase(pos: Pos): Finding[] {
+  const out: Finding[] = [];
+  for (const c of ['w', 'b'] as Color[]) {
+    const mine = new Set(pos.of(c, 'p').map((p) => p.square));
+    const fwd = c === 'w' ? 1 : -1;
+    const guardedBy = (s: Square) =>
+      [-1, 1].map((df) => sq(fileOf(s) + df, rankOf(s) - fwd)).filter((t) => fileOf(t) >= 0 && fileOf(t) < 8 && mine.has(t));
+    const guards = (s: Square) =>
+      [-1, 1]
+        .map((df) => [fileOf(s) + df, rankOf(s) + fwd] as const)
+        .filter(([f, r]) => f >= 0 && f < 8 && r >= 1 && r <= 8)
+        .map(([f, r]) => sq(f, r))
+        .filter((t) => mine.has(t));
+    for (const base of mine) {
+      if (guardedBy(base).length) continue;
+      // Walk forward along the chain; it counts if it is at least 2 long and its head is blocked by an enemy pawn.
+      let best: Square[] = [];
+      const walk = (path: Square[]) => {
+        const next = guards(path[path.length - 1]);
+        if (!next.length && path.length > best.length) {
+          const head = path[path.length - 1];
+          const front = pos.at(sq(fileOf(head), rankOf(head) + fwd));
+          if (front?.type === 'p' && front.color === other(c)) best = path;
+        }
+        for (const n of next) walk([...path, n]);
+      };
+      walk([base]);
+      // Short chains count only in the middle of the board, where they shape the whole game.
+      const head = best[best.length - 1];
+      if (best.length < 2 || (best.length === 2 && (fileOf(head) < 2 || fileOf(head) > 5))) continue;
+      // A pawn still on its starting square is not yet a base, and a chain whose pawns are
+      // still being attacked by enemy pawns isn't locked: the fight there is still open.
+      if (rel(c, rankOf(base)) === 2) continue;
+      const attacked = (s: Square) => pos.attackers(s, other(c)).some((a) => pos.at(a)?.type === 'p');
+      if (best.slice(1).some(attacked)) continue;
+      out.push({
+        drill: 'chain-base',
+        side: c,
+        squares: [base],
+        text: `The ${SIDE[c]} chain ${best.join('–')} is locked by the pawn on ${sq(fileOf(best[best.length - 1]), rankOf(best[best.length - 1]) + fwd)}. Its base is ${base}: no pawn guards it, so that is where the chain can be attacked.`,
+      });
+    }
+  }
+  return out;
+}
+
+const WINGS = [
+  { name: 'queenside', files: [0, 1, 2], label: 'a–c' },
+  { name: 'kingside', files: [5, 6, 7], label: 'f–h' },
+];
+
+/** More pawns than the enemy on one wing: pushed together, they make a passed pawn. */
+function majority(pos: Pos): Finding[] {
+  const out: Finding[] = [];
+  if (pos.fullmove < 20) return out; // a plan for later in the game, once pawns have been traded
+  for (const w of WINGS) {
+    const count = (c: Color) => w.files.flatMap((f) => pos.pawnsOnFile(c, f));
+    for (const c of ['w', 'b'] as Color[]) {
+      const mine = count(c);
+      const theirs = count(other(c));
+      if (mine.length <= theirs.length || mine.length < 2) continue;
+      // Doubled pawns don't make a real majority: one of them can't become passed.
+      const files = new Set(mine.map((p) => fileOf(p.square)));
+      if (files.size <= theirs.length) continue;
+      const k = king(pos, c);
+      const kingThere = k && w.files.includes(fileOf(k.square)) && !isEndgame(pos);
+      out.push({
+        drill: 'majority',
+        side: c,
+        squares: mine.map((p) => p.square),
+        text: `${SIDE[c]} has ${mine.length} pawns against ${theirs.length} on the ${w.name} (${w.label}-files): pushed together, they can make a passed pawn${
+          kingThere ? '. The king lives there, so push them carefully' : ''
+        }.`,
+      });
+    }
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------- all together
 
 const DETECTORS: Record<DrillId, (pos: Pos) => Finding[]> = {
@@ -593,6 +706,10 @@ const DETECTORS: Record<DrillId, (pos: Pos) => Finding[]> = {
   'king-passive': kingPassive,
   worst: () => [],
   improve: () => [],
+  passed,
+  'chain-base': chainBase,
+  majority,
+  break: () => [], // found by pawns.ts with the position's engine lines
 };
 
 /** Everything one drill finds in a position. */
