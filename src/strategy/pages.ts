@@ -30,6 +30,7 @@ import {
   type ConvIdea,
   type ConvQuestion,
 } from './convert.ts';
+import { PLAN_KINDS, PLAN_LABEL, planQuestion, type PlanKind } from './plan.ts';
 import { endgameAsk, endgamePositions, endgameRecord, goodMoves, kpkJudge, loadEndgames, squareAnswer } from './endgames.ts';
 import { countQuestion, devAsk, devQuestion, ideaText as devIdeaText, type DevIdea } from './develop.ts';
 import { howStopped, loadThreats, threatQuestion, type ThreatQuestion } from './threats.ts';
@@ -65,6 +66,7 @@ export function routeStrategy(c: StrategyContext, parts: string[]) {
   const topic = topicsOf(m).find((t) => t.id === id);
   if (section === 'learn' && topic) return renderLearn(m, topic);
   if (section === 'use' && hasUse(m)) return renderUsePractice(m, topic && useDrills(topic).length ? topic : null);
+  if (section === 'practice' && m.id === 'plan') return renderPlanPractice(m, topic && topic.drills.length ? topic : null);
   if (section === 'practice' && m.id === 'endgames') return renderEndgamePractice(m, topic && topic.drills.length ? topic : null);
   if (section === 'practice' && m.id === 'development') return renderDevPractice(m, topic && topic.drills.length ? topic : null);
   if (section === 'practice' && m.id === 'convert') return renderConvertPractice(m, topic && topic.drills.length ? topic : null);
@@ -96,7 +98,7 @@ function topicStatus(t: Topic): string {
     if (s.seen) {
       parts.push(`${s.seen} position${s.seen > 1 ? 's' : ''}`);
       // Tapping drills are "spotted"; the ones you answer by playing or choosing are "right".
-      const word = t.drills.every((d) => !d.mode && !['worst', 'improve'].includes(d.id) && !/^(trade|opp|conv|dev|eg)-/.test(d.id)) ? 'spotted' : 'right';
+      const word = t.drills.every((d) => !d.mode && !['worst', 'improve'].includes(d.id) && !/^(trade|opp|conv|dev|eg|plan)-/.test(d.id)) ? 'spotted' : 'right';
       if (s.rate !== null) parts.push(`<b class="${s.rate >= 0.8 ? 'st-good' : s.rate >= 0.5 ? 'st-ok' : 'st-low'}">${Math.round(100 * s.rate)}%</b> ${word} lately`);
     } else parts.push('<span class="muted">not practised yet</span>');
   } else parts.push('<span class="muted">reading only, for now</span>');
@@ -283,6 +285,17 @@ function findingsFor(pos: DrillPosition, drill: Drill): Finding[] {
       },
     ];
   }
+  if (drill.id === 'plan-pick') {
+    const q = planQuestion(pos);
+    if (!q) return [];
+    return q.options.map((o) => ({
+      drill: drill.id,
+      side: turnOf(pos.fen),
+      squares: [o.move.from as Square],
+      text: `${PLAN_LABEL[o.kind]}. ${o.text}`,
+      arrows: [{ orig: o.move.from as Square, dest: o.move.to as Square }],
+    }));
+  }
   if (drill.id.startsWith('eg-')) {
     const rec = endgameRecord(pos);
     if (!rec || `eg-${rec.kind}` !== drill.id) return [];
@@ -452,7 +465,7 @@ function renderLearn(m: Module, t: Topic) {
                 <ul class="st-findings" id="st-ex-list"></ul>
                 <div class="st-actions">
                   <button class="button" id="st-ex-next" disabled>Another example</button>
-                  <a class="button primary" href="#/s/${m.id}/practice/${t.id}">${['worst-piece', 'opponent', 'trades', 'convert', 'development', 'endgames'].includes(m.id) ? 'Practise this' : 'Spot it'}</a>
+                  <a class="button primary" href="#/s/${m.id}/practice/${t.id}">${['worst-piece', 'opponent', 'trades', 'convert', 'development', 'endgames', 'plan'].includes(m.id) ? 'Practise this' : 'Spot it'}</a>
                   ${hasUse(m) && useDrills(t).length ? `<a class="button primary" href="#/s/${m.id}/use/${t.id}">Use it</a>` : ''}
                 </div>
               </div>
@@ -465,7 +478,7 @@ function renderLearn(m: Module, t: Topic) {
   const board = new Board(document.getElementById('st-board')!);
   let drill = t.drills[0];
   const token = pageToken;
-  Promise.all([loadPool(), m.id === 'trades' ? loadTrades() : null, m.id === 'opponent' ? loadThreats() : null, m.id === 'convert' ? loadConvert() : null, m.id === 'endgames' ? loadEndgames() : null]).then(([base, , , extra, eg]) => {
+  Promise.all([loadPool(), m.id === 'trades' || m.id === 'plan' ? loadTrades() : null, m.id === 'opponent' || m.id === 'plan' ? loadThreats() : null, m.id === 'convert' ? loadConvert() : null, m.id === 'endgames' ? loadEndgames() : null]).then(([base, , , extra, eg]) => {
     const pool = eg ? endgamePositions(eg) : extra ? [...base, ...extra] : base;
     if (token !== pageToken) return;
     const next = () => {
@@ -2041,6 +2054,59 @@ function renderEndgamePractice(m: Module, t: Topic | null) {
   );
 }
 
+// ---------------------------------------------------------------- Practice: Find the plan
+
+function planItem(pos: DrillPosition, turn: number): MoveItem | null {
+  const q = planQuestion(pos);
+  if (!q) return null;
+  // Take turns at which plan a position is chosen for, so a round has all of them.
+  const want = PLAN_KINDS[turn % PLAN_KINDS.length];
+  if (!q.options.some((o) => o.kind === want)) return null;
+  return {
+    pos,
+    ask: 'A quiet position: what does it want? Choose the plan (the engine\'s best move carries it out).',
+    marks: [],
+    record: 'plan-pick',
+    choices: PLAN_KINDS.map((k) => PLAN_LABEL[k]),
+    choose(k) {
+      const kind: PlanKind = PLAN_KINDS[k];
+      const ok = q.options.some((o) => o.kind === kind);
+      const names = q.options.map((o) => PLAN_LABEL[o.kind].toLowerCase());
+      return {
+        solved: ok,
+        head: ok
+          ? `✓ Right: ${PLAN_LABEL[kind].toLowerCase()}.${q.options.length > 1 ? ` (Also right here: ${names.filter((n) => n !== PLAN_LABEL[kind].toLowerCase()).join(', ')}.)` : ''}`
+          : `Not this time: the plan here is to ${names.join(' or ')}.`,
+        lines: q.options.map((o) => `${PLAN_LABEL[o.kind]}: ${o.text}`),
+        shapes: q.options.map((o) => ({ orig: o.move.from as Square, dest: o.move.to as Square, brush: 'green' as const })),
+      };
+    },
+  };
+}
+
+function renderPlanPractice(m: Module, t: Topic | null) {
+  logEvent('strategy_page', { module: m.id, page: 'practice', topic: t?.id ?? 'all' });
+  renderMoveRound(
+    m,
+    t ? t.id : 'practice',
+    {
+      title: `<b>What's the plan?</b> · read the position`,
+      learn: { href: `#/s/${m.id}/learn/plan-pick`, text: 'Learn this first' },
+      again: ['s', m.id, 'practice', ...(t ? [t.id] : [])],
+      summary: (right, n) =>
+        right >= n * 0.8
+          ? 'Very good: you read positions like a strong player. Use the same eye in your games.'
+          : right >= n * 0.5
+            ? 'Good progress. Read the explanations of the ones you missed: the same kinds of positions come back.'
+            : 'Reading a position takes many examples. Look first for what is urgent (their idea, your weakness), then for your best idea.',
+    },
+    (token) =>
+      Promise.all([loadPool(), loadTrades(), loadThreats()]).then(([pool]) =>
+        pickMoveItems(pool, ROUND, ROUND, token, (pos, turn) => planItem(pos, turn)),
+      ),
+  );
+}
+
 /** The Strategy card on the Home page: the next idea to read, or a practice round. */
 export function strategyHomeCard(): string {
   const p = strategyProgress();
@@ -2050,7 +2116,7 @@ export function strategyHomeCard(): string {
   const practised = Object.values(p.drills).reduce((n, s) => n + s.seen, 0);
   return `<section class="card today-card strategy">
       <div class="tc-head"><span class="tc-icon">🧭</span><h2>Strategy</h2></div>
-      <p>Weaknesses on both sides, the best squares for your pieces, pawn structures and breaks, good and bad trades, what your opponent wants, what to do when nothing is happening, how to win a won game, how to use time in the opening, and simple endgames. ${read} of ${total} ideas read${practised ? `, ${practised} positions practised` : ''}.</p>
+      <p>Weaknesses on both sides, the best squares for your pieces, pawn structures and breaks, good and bad trades, what your opponent wants, what to do when nothing is happening, how to win a won game, how to use time in the opening, simple endgames, and finding the plan. ${read} of ${total} ideas read${practised ? `, ${practised} positions practised` : ''}.</p>
       ${next ? `<a class="button primary" href="#/s/${next.m.id}/learn/${next.t.id}">Next idea: ${esc(next.t.title)}</a>` : ''}
       <a class="button" href="#/s/weaknesses/practice">Spot the weaknesses</a>
       <a class="button" href="#/s/placement/practice">Spot good and bad pieces</a>
@@ -2061,5 +2127,6 @@ export function strategyHomeCard(): string {
       <a class="button" href="#/s/convert/practice">Keep it winning</a>
       <a class="button" href="#/s/development/practice">Development and the initiative</a>
       <a class="button" href="#/s/endgames/practice">Simple endgames</a>
+      <a class="button" href="#/s/plan/practice">What's the plan?</a>
     </section>`;
 }

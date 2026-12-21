@@ -126,17 +126,17 @@ const asked = new Map<string, UseQuestion | null>();
  * A "Use it" question for one of these drills: a position where the engine's own move uses a
  * weakness or a good square. Null if there is none.
  */
-export function useQuestion(pos: DrillPosition, drills: DrillId[], turn = 0): UseQuestion | null {
-  const key = `${pos.id}:${drills.join(',')}:${turn}`;
+export function useQuestion(pos: DrillPosition, drills: DrillId[], turn = 0, kinds?: UseKind[]): UseQuestion | null {
+  const key = `${pos.id}:${drills.join(',')}:${turn}:${kinds?.join(',') ?? ''}`;
   let q = asked.get(key);
   if (q === undefined) {
-    q = makeQuestion(pos, drills, turn);
+    q = makeQuestion(pos, drills, turn, kinds);
     asked.set(key, q);
   }
   return q;
 }
 
-function makeQuestion(pos: DrillPosition, drills: DrillId[], turn: number): UseQuestion | null {
+function makeQuestion(pos: DrillPosition, drills: DrillId[], turn: number, kinds?: UseKind[]): UseQuestion | null {
   const top = pos.lines[0];
   if (!top || top.score.mate !== undefined) return null; // a mate is a tactic, not this idea
   const chess = new Chess(pos.fen);
@@ -157,7 +157,7 @@ function makeQuestion(pos: DrillPosition, drills: DrillId[], turn: number): UseQ
   for (const drill of order) {
     const found = detect(pos.fen, drill);
     if (found.length > 3) continue; // too busy to be a clear question
-    for (const kind of useKinds(drill)) {
+    for (const kind of useKinds(drill).filter((k) => !kinds || kinds.includes(k))) {
       const candidates: (Finding | null)[] =
         kind === 'place' ? [null] : found.filter((f) => (kind === 'attack' ? f.side !== me : f.side === me));
       for (const f of candidates) {

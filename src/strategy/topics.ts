@@ -851,7 +851,59 @@ const endgames: Module = {
   ],
 };
 
-export const MODULES: Module[] = [weaknesses, placement, worstPiece, pawns, trades, opponent, convert, development, endgames];
+const plan: Module = {
+  id: 'plan',
+  name: 'Find the plan',
+  tagline: 'Everything together: in a quiet position, what does it want? Stop their idea, fix a weakness, attack one, improve a piece, break with a pawn, or trade.',
+  intro:
+    'The other modules each teach one idea. In a real game nobody tells you which one the position is about. That is what a plan is: reading the position and choosing what it needs now.\n\nThere are only a handful of answers, and you know them all: stop their idea, fix a weakness of yours, attack one of theirs, improve your worst piece, open lines with a pawn break, or trade pieces. Practice shows you quiet positions from real games and asks which one the position wants. The answer is what the engine\'s own best move does, as the rules of the other modules see it. Often a move does two things at once: then both answers count.',
+  questions: ['What does the position need first: is there something to stop or to fix?', 'If not: which of my ideas is the strongest here (a weakness, a piece, a break, a trade)?'],
+  groups: [
+    {
+      title: 'Reading the position',
+      topics: [
+        {
+          id: 'plan-pick',
+          title: 'What does the position want?',
+          short: 'Stop their idea, fix your weakness, attack theirs, improve your worst piece, break, or trade. One of these is what the position needs now.',
+          what: 'Strong players don\'t think of a plan from nothing. They look at the position and it tells them what it needs. The urgent things come first: if they have an idea, stop it; if something of yours is weak and about to be attacked, fix it. When nothing is urgent, you have a choice: go after a weakness of theirs, bring your worst piece into the game, open lines with a pawn break, or trade pieces when trading helps.\n\nThis is a skill of seeing, not of calculating. The more positions you look at, the faster you see what each one is about. That is what the practice is for: look, choose, and compare with what the engine played.',
+          spot: 'Look first at their last move and their best piece: do they want something? Then at your loose pieces and your king. Then at their weaknesses, your worst piece, the pawns that can break, and the trades on offer. Usually one of them jumps out.',
+          theirs: 'Their plan matters as much as yours: the "What does my opponent want?" module trains that question.',
+          yours: 'Choose one plan and play the moves that serve it. Switch only when the position changes (a new threat, a trade, an opened file).',
+          heads: ['Their plan', 'Your plan'],
+          drills: [{ id: 'plan-pick', kind: 'good', ask: 'What does the position want?', label: 'What\'s the plan?' }],
+          ideas: ['prophylaxis', 'pawn-break', 'trades'],
+        },
+        {
+          id: 'plan-wing',
+          title: 'Play where you are stronger',
+          short: 'Attack on the side of the board where you have more space, more pieces or more pawns. Your pawn chain points the way.',
+          what: 'Positions are rarely equal everywhere. One side has more space on the kingside, the other more pawns on the queenside. The rule is simple: play where you are stronger. An attack where you have more pieces and pawns works; one where they are stronger doesn\'t.\n\nThe pawns tell you where: a pawn chain points towards the side where you should attack (white pawns on d4 and e5 point to the kingside), and a pawn majority on one wing is where you can make a passed pawn. Your pieces should go where your pawns point.',
+          spot: 'Count the pawns and pieces on each wing. Which way do the pawn chains point? Where does each side have more space?',
+          theirs: 'Expect them to play on their strong side: see it coming and prepare the defence there (or start your own play faster on the other side).',
+          yours: 'Bring your pieces to the side where your pawns point, and break there with a pawn when the pieces are ready.',
+          heads: ['Their side', 'Your side'],
+          drills: [],
+          ideas: ['pawn-chain', 'space'],
+        },
+        {
+          id: 'plan-steps',
+          title: 'A plan is a few moves, not one',
+          short: 'Decide what you want (a knight on d5, a rook on the open file, the break c5), then play the moves that get you there, in a safe order.',
+          what: 'A plan is not a single move. It is a goal and the few moves that reach it: "my knight goes to d5 via e3", "I double my rooks on the c-file, then play c5". Having a goal makes each move easy to find, and stops you from playing moves that don\'t belong together.\n\nTwo cautions. First, check every move on the way: your plan is not a reason to ignore their threats. Second, when the position changes (they trade the piece you were aiming at, a file opens elsewhere), make a new plan.',
+          spot: 'After choosing a plan, name the target square or move, then the shortest safe way to get there.',
+          theirs: 'When you see their goal (a piece heading somewhere), take the square away before it arrives.',
+          yours: 'Say the goal to yourself in one sentence. If you can\'t, you don\'t have a plan yet: look again at the six answers.',
+          heads: ['Their plan', 'Your plan'],
+          drills: [],
+          ideas: ['knight-tour', 'half-open-file'],
+        },
+      ],
+    },
+  ],
+};
+
+export const MODULES: Module[] = [weaknesses, placement, worstPiece, pawns, trades, opponent, convert, development, endgames, plan];
 
 export const topicsOf = (m: Module) => m.groups.flatMap((g) => g.topics);
 export const moduleById = (id: string) => MODULES.find((m) => m.id === id);
