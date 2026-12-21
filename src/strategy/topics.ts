@@ -10,6 +10,8 @@ export interface Drill {
   ask: string;
   /** A short label for buttons and lists, e.g. "Outposts". */
   label: string;
+  /** 'play': practised by playing a move (its own page), not by tapping in Spot it. */
+  mode?: 'play';
 }
 
 export interface Topic {
@@ -319,7 +321,110 @@ const worstPiece: Module = {
   ],
 };
 
-export const MODULES: Module[] = [weaknesses, placement, worstPiece];
+const pawns: Module = {
+  id: 'pawns',
+  name: 'Pawn breaks and structures',
+  tagline: 'The pawns decide where the game is played: which files open, where the pieces belong, who gets a passed pawn. Learn the structures, then find the breaks.',
+  intro:
+    'Pawns are the slowest pieces and the only ones that can\'t go back, so every pawn move changes the position for good. That is why the pawn structure, the shape the pawns make, tells you the plan: which side of the board to play on, which files will open, which squares your pieces want, and what to attack.\n\nThe pawn move that changes the structure is the pawn break: a pawn that steps up to an enemy pawn, so that pawns get traded and lines open. Finding the right break, at the right moment, is how strong players turn a quiet position into a plan.\n\nPractice has two parts: Spot it (tap passed pawns, chain bases and majorities, yours and theirs) and Find the break (play the pawn move that opens the game, checked by the engine).',
+  questions: ['Which pawn move opens lines for my pieces, and are my pieces ready behind it?', 'What does the structure ask for: which side to play on, what to attack, which pawn to push?'],
+  groups: [
+    {
+      title: 'Pawn breaks',
+      topics: [
+        {
+          id: 'breaks',
+          title: 'Pawn breaks: opening lines',
+          short: 'A break is a pawn move that touches an enemy pawn: pawns get traded, files and diagonals open, and the game changes.',
+          what: 'A pawn break is a pawn move that steps up next to an enemy pawn on a diagonal, so that one can take the other. Whatever happens next, lines open: if the pawns are traded, a file opens for the rooks; if they push past, squares change hands.\n\nEvery structure has its typical breaks: c4 or e4 against ...d5, ...c5 or ...f6 against a white pawn on d4 or e5, b4–b5 in the minority attack, f4–f5 against a king. Your opening already uses them: ...c5 and ...e5 in the Caro-Kann and the Slav, d4 in the Italian, c4 in the London.',
+          spot: 'Look at each of your pawns that could step up to touch an enemy pawn. Then ask: which file or diagonal would open, and whose pieces are ready to use it? The right break opens lines where your pieces already are (your rook on that file, your bishop on that diagonal), and where the enemy king or a weak pawn is.',
+          theirs: 'Know their break before they play it: if their pieces are lined up behind a pawn that can strike, that is where the game will open. Stopping it (with a pawn or a piece on the square) is often the best plan; see the module "What does my opponent want?" later.',
+          yours: 'Prepare the break first: rook on the file that will open, the pawn guarded enough, your king safe. Then play it. A break played too early just opens lines for the opponent\'s better-placed pieces.',
+          heads: ['Their breaks', 'Your breaks'],
+          drills: [{ id: 'break', kind: 'good', ask: 'Play a pawn break', label: 'Find the break', mode: 'play' }],
+          ideas: ['pawn-break', 'tension'],
+        },
+        {
+          id: 'chains',
+          title: 'Pawn chains: attack the base',
+          short: 'Pawns on a diagonal that guard each other: the front is safe, the base is not. Attack the base, and play on the side the chain points to.',
+          what: 'A pawn chain is a diagonal line of pawns, each one guarding the next, like White\'s c3–d4–e5 against Black\'s e6–d5 in the Advance French and the Caro-Kann Advance. Once the chains lock (the front pawns block each other), they decide the plans.\n\nThe front of a chain is guarded by the pawn behind it. The base, the last pawn, has no pawn behind it: that is the weak point. Break at the base: Black plays ...c5 against d4, White plays c4 or f4-f5 against Black\'s chain. And play on the side the chain points to: White\'s chain d4–e5 points to the kingside, so that is where White attacks.',
+          spot: 'Find pawns on a diagonal that guard each other, with the front one blocked by an enemy pawn. Follow the chain back to the pawn that nothing guards: that is the base.',
+          theirs: 'Their chain\'s base is your target: bring a pawn to hit it (the break), and pieces to attack it. Once the base falls, the whole chain is weak.',
+          yours: 'Guard your base (pieces behind it, like Qb3 and Nf3 against ...c5 and ...Qb6), and use the space your chain gives you on the side it points to.',
+          heads: ['Their chain', 'Your chain'],
+          drills: [{ id: 'chain-base', kind: 'weak', ask: 'Tap the base of every locked pawn chain', label: 'Chain bases' }],
+          ideas: ['pawn-chain', 'space'],
+        },
+      ],
+    },
+    {
+      title: 'Structures and plans',
+      topics: [
+        {
+          id: 'centre',
+          title: 'Open or closed centre',
+          short: 'Open centre: pieces and speed matter, keep your king safe. Closed centre: play on the wings, with pawn breaks.',
+          what: 'The centre pawns decide the type of game.\n\nOpen centre (the d- and e-pawns traded): pieces move freely, development and king safety are everything, and an attack on a king still in the centre can be deadly. Don\'t start slow pawn plans on a wing: the game is decided by the pieces in the middle.\n\nClosed centre (the centre pawns locked into each other): nothing happens in the middle, so both sides play on the wings, usually with pawn breaks on the side their pawns point to. You have time for slow knight manoeuvres, and attacks with pawns against a castled king work, because the centre can\'t open to punish them.',
+          spot: 'Look at the d- and e-files. No pawns or only one: open. Pawns blocking each other: closed. Pawns facing each other but still able to take: the centre is "in tension" and may open at any moment.',
+          theirs: 'If the centre is open and their king is still there, open more lines towards it. If it is closed, see which side their pawns point to: that is where they will attack, so get ready there.',
+          yours: 'Open centre: finish development, castle, put rooks on the open files. Closed centre: pick your wing (where your pawns point), and prepare your break there.',
+          heads: ['Reading their position', 'Your plan'],
+          drills: [],
+          ideas: ['center', 'space'],
+        },
+        {
+          id: 'passed',
+          title: 'Passed pawns',
+          short: 'A pawn no enemy pawn can stop. "Passed pawns must be pushed": in the endgame it can decide the game.',
+          what: 'A passed pawn has no enemy pawn in front of it on its own file or the files next to it, so only pieces can stop it. Every step forward makes it more dangerous, and the enemy has to keep a piece watching it: a piece tied to a pawn is a piece that does nothing else.\n\nA passed pawn guarded by another pawn ("protected passed pawn") is especially strong, and one far from the kings ("outside passed pawn") pulls the enemy king away in the endgame.',
+          spot: 'For each pawn, look straight ahead and one file to each side: no enemy pawn there that could take it or block it? Then it is passed.',
+          theirs: 'Block it: put a piece right in front of it (a knight is the best blocker), and keep it there. Trade the pieces that could support it.',
+          yours: 'Push it when it is safe, with your pieces behind it (a rook behind a passed pawn is the classic). In the endgame, bring your king to help it.',
+          heads: ['Their passed pawn', 'Your passed pawn'],
+          drills: [{ id: 'passed', kind: 'good', ask: 'Tap every passed pawn', label: 'Passed pawns' }],
+        },
+        {
+          id: 'majority',
+          title: 'Pawn majorities',
+          short: 'More pawns than the enemy on one wing: pushed together, they make a passed pawn.',
+          what: 'After some pawns are traded, one side often has more pawns on one wing, for example three against two on the queenside. That is a majority, and it is a plan: advance the pawns together, trade them off one by one, and the last one becomes a passed pawn.\n\nA majority on the side away from the kings (usually the queenside) is the best: you can push it without weakening your own king.',
+          spot: 'Count the pawns on the queenside (a–c files) and the kingside (f–h files) for both sides. More pawns than they have on one wing: a majority.',
+          theirs: 'Slow it down: put a pawn or piece in front of the leading pawn, and keep your king close to that wing in the endgame.',
+          yours: 'Push the pawn that has no enemy pawn in front of it first (the "candidate"), with the others behind it to support. Trade pieces: the closer the endgame, the stronger the majority.',
+          heads: ['Their majority', 'Your majority'],
+          drills: [{ id: 'majority', kind: 'good', ask: 'Tap the pawns of every wing majority', label: 'Majorities' }],
+        },
+        {
+          id: 'iqp',
+          title: 'The isolated queen pawn',
+          short: 'A lone d-pawn: it gives space and activity for the attack, but it is a weakness in the endgame.',
+          what: 'An isolated d-pawn (no pawn of its own on the c- or e-file) comes from many openings, including the Caro-Kann Panov and the Queen\'s Gambit. It has two faces.\n\nThe side with the pawn gets space, open files (c and e) for the rooks, the strong square in front of the enemy pawns (e5 for a white knight) and attacking chances against the king. The typical break is d4–d5, opening everything.\n\nThe other side has a target: the pawn can\'t be guarded by a pawn, and the square in front of it (d5) is a perfect home for a knight. Every trade helps the defender, because in the endgame the pawn is just weak.',
+          spot: 'A d-pawn with no pawn on the c- and e-files beside it. (The Weaknesses module drills isolated pawns of every file.)',
+          theirs: 'Block the square in front of it with a knight, trade pieces (especially their attacking ones), then attack the pawn in the endgame.',
+          yours: 'Play actively: pieces to e5 (or e4), rooks on the c- and e-files, and look for the d5 break or a kingside attack. Avoid trades.',
+          heads: ['Against the isolated pawn', 'With the isolated pawn'],
+          drills: [],
+          ideas: ['iqp'],
+        },
+        {
+          id: 'carlsbad',
+          title: 'The Carlsbad and the minority attack',
+          short: 'The structure of the Exchange Queen\'s Gambit (and, mirrored, the Caro-Kann Exchange): White attacks on the queenside with fewer pawns, Black looks to the kingside and e4.',
+          what: 'After d4 and c4 against ...d5 and ...c6 (or ...e6), when White takes cxd5 and Black takes back with the e-pawn, you get the Carlsbad structure: White has pawns on d4 and e3, Black on d5 and c6. You meet it in your Queen\'s Gambit (the Exchange variation). In your Caro-Kann you meet its mirror image: after 1.e4 c6 2.d4 d5 3.exd5 cxd5 the roles swap, and Black is the one with the minority attack (...b5–b4) while White gets the e5 square and the kingside.\n\nThe plans are fixed. White plays the minority attack: two queenside pawns against three, pushed with b4–b5, to leave Black with a weak pawn on c6 or d5. Black uses the e4 square (a knight there) and plays on the kingside, or breaks with ...c5.',
+          spot: 'White pawns on d4 and e3 (no c-pawn), Black pawns on d5 and c6 (no e-pawn), and a half-open c-file for White and e-file for Black.',
+          theirs: 'As Black against the minority attack: meet b5 calmly (...cxb5 or let White take and play with the half-open c-file), and use your own chances: a knight on e4, pieces towards White\'s king.',
+          yours: 'As White: Rb1, b4, a4, b5. Keep the queenside pressure and don\'t let Black\'s knight settle on e4 without a fight.',
+          heads: ['As Black', 'As White'],
+          drills: [],
+          ideas: ['carlsbad', 'minority-attack'],
+        },
+      ],
+    },
+  ],
+};
+
+export const MODULES: Module[] = [weaknesses, placement, worstPiece, pawns];
 
 export const topicsOf = (m: Module) => m.groups.flatMap((g) => g.topics);
 export const moduleById = (id: string) => MODULES.find((m) => m.id === id);
