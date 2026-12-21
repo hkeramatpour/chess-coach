@@ -1,0 +1,274 @@
+// The Strategy modules: what each idea is, how to spot it, and what to do about it.
+// The examples and the practice positions are real game positions, found by detect.ts.
+import type { DrillId } from './detect.ts';
+
+export interface Drill {
+  id: DrillId;
+  /** Good placement (green) or a weakness / bad placement (red). */
+  kind: 'weak' | 'good' | 'bad';
+  /** The practice question, e.g. "Tap every loose piece". "Yours and theirs" is added. */
+  ask: string;
+  /** A short label for buttons and lists, e.g. "Outposts". */
+  label: string;
+}
+
+export interface Topic {
+  id: string;
+  title: string;
+  /** One sentence. */
+  short: string;
+  /** What it is. Paragraphs separated by blank lines. */
+  what: string;
+  /** How to see it on the board. */
+  spot: string;
+  /** When it's the opponent's: how to use it. */
+  theirs: string;
+  /** When it's yours: how to fix it or live with it. */
+  yours: string;
+  /** Detectors that find it in real positions (none: a reading page only). */
+  drills: Drill[];
+  /** Ideas from the openings' ideas library that explain more. */
+  ideas?: string[];
+}
+
+export interface Group {
+  title: string;
+  topics: Topic[];
+}
+
+export interface Module {
+  id: string;
+  name: string;
+  /** One sentence for the hub card. */
+  tagline: string;
+  intro: string;
+  /** The two questions to ask in every position. */
+  questions: string[];
+  groups: Group[];
+}
+
+const weaknesses: Module = {
+  id: 'weaknesses',
+  name: 'Weaknesses, theirs and yours',
+  tagline: 'Things that can be attacked and are hard to defend: loose pieces, a weak king, weak pawns and holes. Find theirs to attack, find yours to fix.',
+  intro:
+    'A weakness is anything that can be attacked and is hard to defend: a piece nobody guards, a king without its pawn cover, a pawn that no other pawn can protect, a square the enemy can sit on forever.\n\nStrong players look for weaknesses all the time, on both sides of the board. Theirs tell you what to attack; yours tell you what to protect first. Most club games are decided by a weakness that one side saw and the other didn\'t.',
+  questions: ['What is weak in their camp, and how can I attack it?', 'What is weak in mine, and can I fix it before they attack it?'],
+  groups: [
+    {
+      title: 'Pieces in danger',
+      topics: [
+        {
+          id: 'loose',
+          title: 'Loose pieces',
+          short: 'A piece that nothing guards. It is not lost yet, but one attack, a fork or a check, and it is.',
+          what: 'A loose piece is a piece that no other piece or pawn guards. Nothing attacks it right now, so it looks fine. But "loose pieces drop off": the moment the opponent finds a move that attacks it together with something else (a fork, a check, a discovered attack), it is lost.',
+          spot: 'For every piece, ask: "if it were taken, could I take back?" If not, it is loose. Look first at pieces that have moved far forward and at rooks still in the corners, the usual loose ones.',
+          theirs: 'Look for a move that attacks the loose piece and something else at the same time: a fork with a knight or a queen, a check that also hits it, or a pawn push that uncovers an attack. Two threats at once, and one of them works.',
+          yours: 'Guard it, or put it on a square where it is guarded. Before every move, check: does the piece I move leave something loose behind?',
+          drills: [{ id: 'loose', kind: 'weak', ask: 'Tap every loose piece (knights, bishops, rooks, queens nobody guards)', label: 'Loose pieces' }],
+          ideas: ['counting', 'fork-trick'],
+        },
+        {
+          id: 'hanging',
+          title: 'Attacked more than guarded',
+          short: 'A piece or pawn that can be taken right now, because the attackers outnumber the guards, or a cheaper piece attacks it.',
+          what: 'A piece is in danger when it is attacked more times than it is guarded, or when something worth less attacks it (a pawn attacking a knight: even if the knight is guarded, losing it for a pawn is bad).',
+          spot: 'Count. For a piece or pawn, count the enemy pieces that attack it and your pieces that guard it. More attackers than guards, or a cheaper attacker: it is hanging.',
+          theirs: 'Take it, but count first, and check that the piece you take with is not then lost itself. When it is your move and their piece hangs, that is free material.',
+          yours: 'Move it, guard it once more, or block the attack. And look at what their last move attacks: most hanging pieces come from not asking that question.',
+          drills: [{ id: 'hanging', kind: 'weak', ask: 'Tap every piece or pawn that is attacked more than it is guarded', label: 'Hanging pieces' }],
+          ideas: ['counting'],
+        },
+        {
+          id: 'pinned',
+          title: 'Pinned pieces',
+          short: 'A piece that can\'t move, because something worth more stands behind it on the same line.',
+          what: 'A bishop, rook or queen pins a piece when a more valuable piece stands behind it on the same line. Pinned to the king, it can\'t move at all. Pinned to the queen or a rook, it can move, but then the piece behind is lost.',
+          spot: 'Follow the lines from every enemy bishop, rook and queen. If the line goes through one of your pieces and then hits your king, queen or rook, that piece is pinned. A pinned piece also doesn\'t really guard anything.',
+          theirs: 'Attack the pinned piece again, with a pawn if you can: it can\'t run away. And remember it doesn\'t guard the squares it seems to guard.',
+          yours: 'Break the pin: move the piece behind it out of the line, put something between, or chase the pinning piece away (h3 against a bishop on g4).',
+          drills: [{ id: 'pinned', kind: 'weak', ask: 'Tap every pinned piece', label: 'Pins' }],
+          ideas: ['pin'],
+        },
+      ],
+    },
+    {
+      title: 'The king',
+      topics: [
+        {
+          id: 'king-centre',
+          title: 'The king stuck in the centre',
+          short: 'Once the centre opens, a king still on e1 or e8 is in the line of fire.',
+          what: 'In the opening the king is safest after castling. A king that stays on its starting square while the central files open (pawns traded on d4, e5…) can be attacked by rooks and the queen down those files, and the pieces around it have to defend instead of playing.',
+          spot: 'Is the king still on d1/e1 (d8/e8) after move 10? Is the d- or e-file open, or has the enemy got no pawn on it, so their rooks can use it? Then the king is in danger.',
+          theirs: 'Open the centre further and bring your rooks to the open files. Checks, pawn breaks in the centre and sacrifices to keep the king there are all worth looking at.',
+          yours: 'Castle as soon as you can, and don\'t open the centre while your king is still there.',
+          drills: [{ id: 'king-centre', kind: 'weak', ask: 'Tap every king stuck in the centre with an open file next to it', label: 'King in the centre' }],
+          ideas: ['castle'],
+        },
+        {
+          id: 'shield',
+          title: 'Broken pawn cover',
+          short: 'A castled king whose pawns in front have moved or gone: the squares and lines next to it are open.',
+          what: 'After castling, the three pawns in front of the king (f, g and h, or a, b and c) are its shield. When they move forward or get traded, they leave holes and open lines next to the king, and the enemy queen, knights and rooks can use them.',
+          spot: 'Look at the three files in front of each castled king. Is a pawn missing, or pushed far up the board? Then that side of the king is open.',
+          theirs: 'Bring your queen and pieces towards the open squares and lines: a queen on h6 or h7, a rook on the open file, a knight on the hole. The attack is strongest when you bring more pieces than they can bring to defend.',
+          yours: 'Don\'t push the pawns in front of your king without a reason. If the cover is already broken, keep a defender nearby (a knight on f3/f6) and trade the enemy\'s attacking pieces, especially the queen.',
+          drills: [{ id: 'shield', kind: 'weak', ask: 'Tap every castled king whose pawn cover is broken (or the empty square in front of it)', label: 'Broken cover' }],
+          ideas: ['castle', 'half-open-file'],
+        },
+        {
+          id: 'back-rank',
+          title: 'The weak back rank',
+          short: 'A king behind three unmoved pawns has no escape square: a rook or queen on the back rank can mate.',
+          what: 'Castled behind f2, g2, h2 (or f7, g7, h7), the king is safe, until the enemy gets a rook or queen to its back rank. With no square to step to, that check is mate. Even when it isn\'t mate yet, one of your pieces has to stay at home to guard the back rank.',
+          spot: 'Can the king step forward? If every square in front of it is taken by its own pawns, and the enemy still has a rook or queen, the back rank is weak.',
+          theirs: 'Look for checks on the back rank, and for ways to remove or distract the piece that guards it. Many tactics end with a rook check on the 1st or 8th rank.',
+          yours: 'Make an escape square ("luft") in a quiet moment: h3 or g3 (h6 or g6). One small pawn move saves a lot of games.',
+          drills: [{ id: 'back-rank', kind: 'weak', ask: 'Tap every king with a weak back rank', label: 'Back rank' }],
+          ideas: ['castle'],
+        },
+      ],
+    },
+    {
+      title: 'Pawns and the squares they leave',
+      topics: [
+        {
+          id: 'isolated',
+          title: 'Isolated pawns',
+          short: 'A pawn with no pawns of its own on the files next to it: only pieces can guard it.',
+          what: 'A pawn is isolated when there is no pawn of the same colour on either neighbouring file. No pawn can ever guard it, so pieces have to, and the square in front of it is a perfect place for an enemy piece, because no pawn can chase it away.\n\nAn isolated pawn is not always bad: in the middlegame it can give space and open lines (the isolated d-pawn in your Alapin and Queen\'s Gambit lines). In the endgame it is usually a target.',
+          spot: 'For every pawn, look at the two files next to it. No pawn of the same colour there: isolated.',
+          theirs: 'Block it with a piece (a knight in front of it is ideal), attack it with your rooks down the file, and trade pieces: the fewer pieces, the weaker the pawn.',
+          yours: 'Keep pieces on the board, use the space and open lines it gives you, and look for the moment to push it and trade it off.',
+          drills: [{ id: 'isolated', kind: 'weak', ask: 'Tap every isolated pawn', label: 'Isolated pawns' }],
+          ideas: ['iqp'],
+        },
+        {
+          id: 'doubled',
+          title: 'Doubled pawns',
+          short: 'Two pawns on the same file: they can\'t guard each other, and the front one blocks the other.',
+          what: 'Doubled pawns come from taking back towards the centre (bxc3) or from trades. They are often slow and easy to block, and in the endgame two doubled pawns may not be able to make a passed pawn against one. In return, they usually open a file next to them for your rooks.',
+          spot: 'Two pawns of the same colour on one file.',
+          theirs: 'Fix them (put a pawn or piece in front so they can\'t move), then attack the front one. In the endgame, trade pieces and count: your pawn majority may become a passed pawn while theirs can\'t.',
+          yours: 'Use the open file the trade gave you, and try to trade one of the doubled pawns off with a pawn move.',
+          drills: [{ id: 'doubled', kind: 'weak', ask: 'Tap every doubled pawn', label: 'Doubled pawns' }],
+        },
+        {
+          id: 'backward',
+          title: 'Backward pawns',
+          short: 'A pawn left behind by its neighbours, which can\'t move forward without being taken.',
+          what: 'A backward pawn has neighbours on both or one side, but they have all moved on, so none can come back to guard it. It can\'t move forward either, because an enemy pawn controls the square in front of it. So it stays, a target on a half-open file, and the square in front of it is a hole for the enemy.',
+          spot: 'A pawn whose neighbours are all further up the board, with an enemy pawn covering the square in front of it.',
+          theirs: 'Put a piece on the square in front of it (it can\'t be chased away by a pawn), double your rooks on the file, and attack it.',
+          yours: 'Push it as soon as it is safe, even for a pawn trade, or guard the square in front of it with pieces so it can advance.',
+          drills: [{ id: 'backward', kind: 'weak', ask: 'Tap every backward pawn', label: 'Backward pawns' }],
+          ideas: ['half-open-file'],
+        },
+        {
+          id: 'hole',
+          title: 'Holes',
+          short: 'A square in your half that none of your pawns can ever attack again: a home for an enemy piece.',
+          what: 'Pawns only move forward, so every pawn move leaves squares behind that it can never guard again. When no pawn of yours can attack a square in your half any more, it is a hole. An enemy knight (or bishop) on a hole can\'t be chased away by a pawn, and from there it hits everything around it. For the enemy, your hole is their outpost.',
+          spot: 'Look at the squares on your 3rd and 4th ranks (their 5th and 6th). Can any of your pawns still move to attack it? If not, and an enemy pawn guards it or an enemy piece can reach it, it is a hole.',
+          theirs: 'Bring a knight there, supported by a pawn. A knight on a central hole is often worth more than a rook.',
+          yours: 'Think before pushing a pawn: which squares will it never guard again? If a hole already exists, guard it with pieces, or trade the enemy knight that wants to land there.',
+          drills: [{ id: 'hole', kind: 'weak', ask: 'Tap every hole (a square a piece can use, that no pawn of its owner can attack)', label: 'Holes' }],
+          ideas: ['space'],
+        },
+      ],
+    },
+  ],
+};
+
+const placement: Module = {
+  id: 'placement',
+  name: 'Piece placement',
+  tagline: 'Every piece has squares where it works best: knights on outposts, bishops on open diagonals, rooks on open files, the king hidden or active. Learn them, then see them at a glance.',
+  intro:
+    'A piece is worth what it does. A knight in the centre controls eight squares, a knight in the corner two. A rook on an open file reaches the enemy camp, a rook behind its own pawns does nothing. So when nothing tactical is going on, the best plan is often simply: put your pieces on their best squares, and keep the opponent\'s off theirs.\n\nThis needs a feel that only comes from seeing many positions. Learn the ideas here, then practise until the good and bad squares jump out at you.',
+  questions: ['Which of my pieces does the least? Where would it work best?', 'Which of their pieces is the strongest, and can I trade it or chase it away?'],
+  groups: [
+    {
+      title: 'The pieces',
+      topics: [
+        {
+          id: 'knights',
+          title: 'Knights: outposts, not the rim',
+          short: 'Knights love central squares that pawns can\'t attack (outposts), and are weak on the edge ("a knight on the rim is dim").',
+          what: 'A knight moves slowly and only reaches nearby squares, so where it stands matters more than for any other piece. In the centre it controls 8 squares; on the edge 4, in a corner 2. Best of all is an outpost: a square in the enemy half, guarded by your pawn, that no enemy pawn can ever attack. From there the knight can\'t be chased away.',
+          spot: 'Good: a knight on the 4th–6th rank, guarded by a pawn, with no enemy pawn able to attack it. Bad: a knight on the a- or h-file, far from the action.',
+          theirs: 'An enemy knight on an outpost: trade it (often with a bishop), or prepare a pawn move that can chase it before it lands. A knight on the rim: keep it there by taking away its squares.',
+          yours: 'Look for holes in the enemy camp and plan the route for your knight to reach them (the knight trip Nbd2–f1–g3 in your Italian and Ruy Lopez is this idea). Bring knights back from the rim unless they are doing a specific job there.',
+          drills: [
+            { id: 'knight-outpost', kind: 'good', ask: 'Tap every knight on an outpost', label: 'Outposts' },
+            { id: 'knight-rim', kind: 'bad', ask: 'Tap every knight on the rim', label: 'On the rim' },
+          ],
+          ideas: ['knight-tour'],
+        },
+        {
+          id: 'bishops',
+          title: 'Bishops: open diagonals, free pawns',
+          short: 'A bishop is strong on a long open diagonal and weak when its own pawns are fixed on its colour.',
+          what: 'A bishop can cross the whole board in one move, if its diagonals are open. It is "good" when its own pawns stand on the other colour and don\'t get in its way, and "bad" when its own pawns are fixed on its colour: it bumps into them and only defends them. The fianchetto (g3 and Bg2) puts a bishop on the longest diagonal of all.',
+          spot: 'Good: a bishop that looks far down an open diagonal. Bad: a bishop whose own central pawns are blocked on squares of its colour.',
+          theirs: 'Against a bad bishop, keep the pawns fixed on its colour and trade the other pieces: its owner ends up with a bishop that can\'t do anything. Against an active bishop, block its diagonal with a pawn or trade it.',
+          yours: 'Put your pawns on the opposite colour to your bishop, or get the bishop outside the pawn chain before the pawns close it in (the Caro-Kann\'s ...Bf5 before ...e6, the London\'s Bf4 before e3).',
+          drills: [
+            { id: 'bishop-active', kind: 'good', ask: 'Tap every bishop on a long open diagonal', label: 'Active bishops' },
+            { id: 'bishop-bad', kind: 'bad', ask: 'Tap every bad bishop (its own pawns fixed on its colour)', label: 'Bad bishops' },
+          ],
+          ideas: ['bad-bishop', 'fianchetto'],
+        },
+        {
+          id: 'rooks',
+          title: 'Rooks: open files and the 7th rank',
+          short: 'Rooks need open lines: open and half-open files, and the 7th rank, where the enemy pawns are.',
+          what: 'Rooks are the last pieces to come into play, and they need open lines. A rook on an open file (no pawns) or a half-open file (only an enemy pawn) presses all the way into the enemy camp. Once it reaches the 7th rank (the enemy\'s 2nd), it attacks the pawns that are still at home and traps the king on its back rank. Two rooks on the 7th are often decisive.',
+          spot: 'Good: a rook on a file with no pawn of its own, or on the enemy\'s 2nd rank attacking pawns.',
+          theirs: 'Contest the open file with your own rook, or close it with a pawn. Keep an eye on your 2nd rank: don\'t let their rook in.',
+          yours: 'After pawn trades, ask which files opened, and put your rooks there first. Double them (one behind the other) to push through.',
+          drills: [
+            { id: 'rook-open', kind: 'good', ask: 'Tap every rook on an open or half-open file', label: 'Open files' },
+            { id: 'rook-seventh', kind: 'good', ask: 'Tap every rook on the 7th rank (the enemy\'s 2nd)', label: 'The 7th rank' },
+          ],
+          ideas: ['half-open-file'],
+        },
+        {
+          id: 'queen',
+          title: 'The queen: active, but out of reach',
+          short: 'The queen is strongest in the middle of the board behind her pieces, not out early where smaller pieces chase her.',
+          what: 'The queen is so valuable that every smaller piece attacking her wins time: she must move. That is why bringing her out early is bad: knights and bishops develop while chasing her. Her best squares come later, centralised (on d4, e4, d3, e2…) or close to the enemy king, where she combines with other pieces, and where pawns and minor pieces can\'t hit her.',
+          spot: 'Is the queen somewhere a pawn or a minor piece can attack her with gain of time? Then she is misplaced, however active she looks.',
+          theirs: 'Develop your pieces with tempo on an exposed enemy queen. Every move she makes to run away is a move she doesn\'t develop anything.',
+          yours: 'Develop the minor pieces first; bring the queen out to a safe, useful square (e2, c2, d2, or b3 against b7) when the other pieces are out.',
+          drills: [],
+          ideas: ['early-queen', 'tempo'],
+        },
+        {
+          id: 'king',
+          title: 'The king: hidden, then active',
+          short: 'In the middlegame the king hides; in the endgame, with the queens off, it becomes a fighting piece and walks to the centre.',
+          what: 'With queens and many pieces on the board, the king must be safe: castled, behind its pawns. When the queens come off and few pieces are left, the danger is gone and the king becomes one of your best pieces. A king in the centre in the endgame supports its pawns, attacks the enemy\'s, and stops passed pawns. A king left on the back rank in the endgame is like playing a piece down.',
+          spot: 'Middlegame: is the king castled and covered? Endgame (no queens, few pieces): has the king come up to the centre, or is it still sitting on its back rank?',
+          theirs: 'In the endgame, if their king is passive, use the time: bring yours to the centre first and attack their pawns.',
+          yours: 'As soon as the queens are traded, think "king up": walk it towards the centre and your pawns.',
+          drills: [
+            { id: 'king-active', kind: 'good', ask: 'Tap every active king in this endgame (up in the centre)', label: 'Active kings' },
+            { id: 'king-passive', kind: 'bad', ask: 'Tap every king still on its back rank in this endgame', label: 'Passive kings' },
+          ],
+          ideas: ['castle'],
+        },
+      ],
+    },
+  ],
+};
+
+export const MODULES: Module[] = [weaknesses, placement];
+
+export const topicsOf = (m: Module) => m.groups.flatMap((g) => g.topics);
+export const moduleById = (id: string) => MODULES.find((m) => m.id === id);
+export const DRILLS: Record<string, { drill: Drill; topic: Topic; module: Module }> = Object.fromEntries(
+  MODULES.flatMap((m) => topicsOf(m).flatMap((t) => t.drills.map((d) => [d.id, { drill: d, topic: t, module: m }]))),
+);

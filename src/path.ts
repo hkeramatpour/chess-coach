@@ -93,20 +93,8 @@ export function evaluatePath(all: Attempt[]): { stages: StageStatus[]; newlyPass
   s3.passed =
     Boolean(done.speed) || (!s3.locked && fastPct !== null && fastPct >= 80 && fastMedian <= 8000 && overTime <= 10);
 
-  const s4: StageStatus = {
-    id: 'next',
-    title: '4. Next exercise: weaknesses, theirs and yours',
-    goal: 'Find the weak spots on both sides, then attack theirs or protect yours. Unlocks after stages 1–3; we design it together from your results.',
-    why: 'Positional play and planning, built on the board vision from stages 1–3.',
-    value: null,
-    target: 100,
-    sample: 0,
-    needed: 0,
-    passed: false,
-    locked: !s3.passed,
-  };
-
-  const stages = [s1, s2, s3, s4];
+  // Weaknesses (once planned as stage 4) is its own module now: the Strategy tab.
+  const stages = [s1, s2, s3];
   const newlyPassed: string[] = [];
   for (const s of [s1, s2, s3]) {
     if (s.passed && !done[s.id]) {

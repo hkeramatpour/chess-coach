@@ -1,0 +1,478 @@
+// The Strategy pages and their addresses:
+//   #/strategy                         the modules
+//   #/s/<module>                       a module's overview: the ideas and your progress
+//   #/s/<module>/learn/<topic>         one idea, with real examples
+//   #/s/<module>/practice[/<topic>]    Spot it: tap what you see, checked at once
+import type { Square } from 'chess.js';
+import { Board } from '../board.ts';
+import type { DrillPosition, Shape } from '../fastmove.ts';
+import { logEvent } from '../log.ts';
+import { loadPool } from '../pool.ts';
+import { store } from '../store.ts';
+import { bindIdeas, closeIdea, esc, ideaChips, paras } from '../openings/ui.ts';
+import { detect, type Finding } from './detect.ts';
+import { MODULES, moduleById, topicsOf, type Drill, type Module, type Topic } from './topics.ts';
+import { RECENT, markRead, recordAnswer, strategyProgress, topicStats } from './store.ts';
+
+export interface StrategyContext {
+  shell(body: string): void;
+}
+
+let ctx: StrategyContext;
+/** Bumped on every page change, so a late pool download doesn't draw on a page you left. */
+let pageToken = 0;
+
+export function leaveStrategy() {
+  pageToken++;
+  closeIdea();
+}
+
+export function routeStrategy(c: StrategyContext, parts: string[]) {
+  ctx = c;
+  leaveStrategy();
+  if (parts[0] !== 's') return renderHub();
+  const m = moduleById(parts[1] ?? '');
+  if (!m) return renderHub();
+  const [section = '', id = ''] = parts.slice(2);
+  const topic = topicsOf(m).find((t) => t.id === id);
+  if (section === 'learn' && topic) return renderLearn(m, topic);
+  if (section === 'practice') return renderPractice(m, topic && topic.drills.length ? topic : null);
+  return renderModule(m);
+}
+
+// ---------------------------------------------------------------- progress in words
+
+function moduleSummary(m: Module) {
+  const topics = topicsOf(m);
+  const p = strategyProgress();
+  const read = topics.filter((t) => p.read[t.id]).length;
+  const practisable = topics.filter((t) => t.drills.length);
+  const practised = practisable.filter((t) => topicStats(t.drills.map((d) => d.id)).seen > 0).length;
+  return { read, total: topics.length, practised, practisable: practisable.length };
+}
+
+/** "Read ✓ · 12 positions · 80% spotted lately" for a topic card. */
+function topicStatus(t: Topic): string {
+  const read = !!strategyProgress().read[t.id];
+  const parts = [read ? '<span class="st-read">✓ read</span>' : '<span class="muted">not read yet</span>'];
+  if (t.drills.length) {
+    const s = topicStats(t.drills.map((d) => d.id));
+    if (s.seen) {
+      parts.push(`${s.seen} position${s.seen > 1 ? 's' : ''}`);
+      if (s.rate !== null) parts.push(`<b class="${s.rate >= 0.8 ? 'st-good' : s.rate >= 0.5 ? 'st-ok' : 'st-low'}">${Math.round(100 * s.rate)}%</b> spotted lately`);
+    } else parts.push('<span class="muted">not practised yet</span>');
+  } else parts.push('<span class="muted">reading only, for now</span>');
+  return parts.join(' · ');
+}
+
+function meter(t: Topic): string {
+  if (!t.drills.length) return '';
+  const s = topicStats(t.drills.map((d) => d.id));
+  const pct = s.rate === null ? 0 : Math.round(100 * s.rate);
+  return `<div class="mp-bar" title="Spotted completely in your last ${RECENT} answers per kind"><i style="width:${pct}%"></i></div>`;
+}
+
+// ---------------------------------------------------------------- the hub
+
+const COMING = [
+  { name: 'Pawn breaks and pawn structures', text: 'Which pawn move opens the position for you, and what each structure asks you to do.' },
+  { name: 'Good and bad trades', text: 'Which pieces to trade and which to keep: trade your bad pieces, their good ones, and trade when you are ahead.' },
+  { name: 'What does my opponent want?', text: 'Prophylaxis: find the opponent\'s plan or threat before it comes, and stop it with one quiet move.' },
+  { name: 'Improve your worst piece', text: 'When nothing is happening: find your least useful piece and bring it to a better square.' },
+];
+
+function renderHub() {
+  ctx.shell(`
+    <section class="page-head">
+      <h1>Strategy</h1>
+      <p class="muted">What to do when there is no tactic: find the weaknesses on both sides and put your pieces on their best squares. Each module has Learn (the ideas, with real examples) and Practice (spot them yourself, no clock).</p>
+    </section>
+    <div class="opening-list st-modules">${MODULES.map((m) => {
+      const s = moduleSummary(m);
+      return `<a class="opening-card" href="#/s/${m.id}">
+        <span class="opening-name">${esc(m.name)}</span>
+        <span class="muted small">${esc(m.tagline)}</span>
+        <span class="small">${s.read} of ${s.total} ideas read · ${s.practised} of ${s.practisable} practised</span>
+      </a>`;
+    }).join('')}</div>
+    <section class="card st-coming">
+      <h2>Ideas for later modules</h2>
+      <ul>${COMING.map((c) => `<li><b>${esc(c.name)}</b>: ${esc(c.text)}</li>`).join('')}</ul>
+    </section>`);
+}
+
+// ---------------------------------------------------------------- the module page frame
+
+function frame(m: Module, active: string, content: string): HTMLElement {
+  const p = strategyProgress();
+  ctx.shell(`
+    <div class="op-page st-page">
+      <aside class="op-nav">
+        <div class="op-nav-head">
+          <a class="back" href="#/strategy">← Strategy</a>
+          <h1>${esc(m.name)}</h1>
+        </div>
+        <nav class="op-sections">
+          <a href="#/s/${m.id}" class="${active === 'overview' ? 'on' : ''}">Overview</a>
+          <a href="#/s/${m.id}/practice" class="${active === 'practice' ? 'on' : ''}">Practice: everything</a>
+          ${m.groups
+            .map(
+              (g) => `<div class="st-nav-group">${esc(g.title)}</div>${g.topics
+                .map(
+                  (t) =>
+                    `<a href="#/s/${m.id}/learn/${t.id}" class="st-tl ${active === t.id ? 'on' : ''}">${esc(t.title)}${p.read[t.id] ? '<span class="op-count full">✓</span>' : ''}</a>`,
+                )
+                .join('')}`,
+            )
+            .join('')}
+        </nav>
+      </aside>
+      <div class="op-main"><div id="st-content">${content}</div></div>
+    </div>`);
+  const el = document.getElementById('st-content')!;
+  bindIdeas(el, `strategy/${m.id}`);
+  return el;
+}
+
+function renderModule(m: Module) {
+  logEvent('strategy_page', { module: m.id, page: 'overview' });
+  frame(
+    m,
+    'overview',
+    `<section class="card">
+      ${paras(m.intro)}
+      <p class="small muted">In every position, ask both questions:</p>
+      <ol class="st-questions">${m.questions.map((q) => `<li>${esc(q)}</li>`).join('')}</ol>
+      <a class="button primary" href="#/s/${m.id}/practice">Practise everything (10 positions)</a>
+    </section>
+    ${m.groups
+      .map(
+        (g) => `<h2 class="st-group">${esc(g.title)}</h2>
+        <div class="st-topics">${g.topics
+          .map(
+            (t) => `<div class="card st-topic">
+              <a class="st-topic-title" href="#/s/${m.id}/learn/${t.id}">${esc(t.title)}</a>
+              <p class="small">${esc(t.short)}</p>
+              ${meter(t)}
+              <p class="small">${topicStatus(t)}</p>
+              <div class="st-actions">
+                <a class="button" href="#/s/${m.id}/learn/${t.id}">Learn</a>
+                ${t.drills.length ? `<a class="button" href="#/s/${m.id}/practice/${t.id}">Practise</a>` : ''}
+              </div>
+            </div>`,
+          )
+          .join('')}</div>`,
+      )
+      .join('')}`,
+  );
+}
+
+// ---------------------------------------------------------------- positions
+
+const shuffle = <T,>(a: T[]): T[] => {
+  const b = [...a];
+  for (let i = b.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [b[i], b[j]] = [b[j], b[i]];
+  }
+  return b;
+};
+
+interface Item {
+  pos: DrillPosition;
+  drill: Drill;
+  findings: Finding[];
+}
+
+/**
+ * Up to n positions that show these drills, from your own games first (a third of them) and
+ * the position pool. Each position asks about one drill; positions with 1–3 answers only, so a
+ * question never needs ten taps.
+ */
+function pickPositions(pool: DrillPosition[], drills: Drill[], n: number, maxAnswers = 3): Item[] {
+  const recent = new Set(strategyProgress().seen);
+  const mine = shuffle(store.myGames().positions.filter((p) => !recent.has(p.id)));
+  const fresh = shuffle(pool.filter((p) => !recent.has(p.id)));
+  const items: Item[] = [];
+  const used = new Set<string>();
+  let turn = Math.floor(Math.random() * drills.length);
+  const tryFrom = (list: DrillPosition[], quota: number, budget: number) => {
+    let looked = 0;
+    for (const pos of list) {
+      if (items.length >= quota || looked++ > budget) break;
+      if (used.has(pos.id)) continue;
+      // Try each drill once for this position, starting with the next one in turn.
+      for (let k = 0; k < drills.length; k++) {
+        const drill = drills[(turn + k) % drills.length];
+        const findings = detect(pos.fen, drill.id);
+        if (findings.length >= 1 && findings.length <= maxAnswers) {
+          items.push({ pos, drill, findings });
+          used.add(pos.id);
+          turn = (turn + k + 1) % drills.length;
+          break;
+        }
+      }
+    }
+  };
+  tryFrom(mine, Math.ceil(n / 3), 400);
+  tryFrom(fresh, n, 4000);
+  return shuffle(items);
+}
+
+const turnOf = (fen: string) => (fen.split(' ')[1] === 'b' ? 'b' : 'w');
+const whose = (f: Finding, fen: string) => (f.side === turnOf(fen) ? 'Yours' : 'Theirs');
+const brushOf = (d: Drill): Shape['brush'] => (d.kind === 'good' ? 'green' : 'red');
+
+function showPosition(board: Board, pos: DrillPosition) {
+  board.show(pos.fen, {
+    interactive: false,
+    lastMove: pos.last ? [pos.last.from, pos.last.to] : undefined,
+    orientation: turnOf(pos.fen) === 'w' ? 'white' : 'black',
+  });
+}
+
+function positionLabel(pos: DrillPosition) {
+  const side = turnOf(pos.fen) === 'w' ? 'White' : 'Black';
+  const from = pos.source.type === 'mygame' ? `from your game against ${esc(pos.source.opponent)}` : 'from a real game';
+  return `You are ${side} (${side} to move), ${from}${pos.last ? `, after ${esc(pos.last.san)}` : ''}.`;
+}
+
+// ---------------------------------------------------------------- Learn
+
+function renderLearn(m: Module, t: Topic) {
+  markRead(t.id);
+  logEvent('strategy_page', { module: m.id, page: 'learn', topic: t.id });
+  const el = frame(
+    m,
+    t.id,
+    `<section class="card st-learn">
+      <h1>${esc(t.title)}</h1>
+      <p class="lead">${esc(t.short)}</p>
+      <h3>What it is</h3>${paras(t.what)}
+      <h3>How to spot it</h3>${paras(t.spot)}
+      <div class="st-two">
+        <div><h3>${t.drills.some((d) => d.kind !== 'weak') ? 'Their pieces' : 'When it\'s theirs'}</h3>${paras(t.theirs)}</div>
+        <div><h3>${t.drills.some((d) => d.kind !== 'weak') ? 'Your pieces' : 'When it\'s yours'}</h3>${paras(t.yours)}</div>
+      </div>
+      ${t.ideas?.length ? `<div class="st-ideas">${ideaChips(t.ideas)}</div>` : ''}
+    </section>
+    ${
+      t.drills.length
+        ? `<section class="card st-examples">
+            <h2>Examples from real games</h2>
+            ${t.drills.length > 1 ? `<div class="op-tabs st-ex-tabs">${t.drills.map((d, i) => `<a href="#" data-ex="${i}" class="${i ? '' : 'on'}">${esc(d.label)}</a>`).join('')}</div>` : ''}
+            <div class="study st-board">
+              <div class="board-wrap"><div id="st-board" class="board"></div></div>
+              <div class="study-side">
+                <p class="small muted" id="st-ex-pos">Loading positions…</p>
+                <ul class="st-findings" id="st-ex-list"></ul>
+                <div class="st-actions">
+                  <button class="button" id="st-ex-next" disabled>Another example</button>
+                  <a class="button primary" href="#/s/${m.id}/practice/${t.id}">Practise this</a>
+                </div>
+              </div>
+            </div>
+          </section>`
+        : ''
+    }`,
+  );
+  if (!t.drills.length) return;
+  const board = new Board(document.getElementById('st-board')!);
+  let drill = t.drills[0];
+  const token = pageToken;
+  loadPool().then((pool) => {
+    if (token !== pageToken) return;
+    const next = () => {
+      const [item] = pickPositions(pool, [drill], 1, 2);
+      const pos = document.getElementById('st-ex-pos')!;
+      const ul = document.getElementById('st-ex-list')!;
+      if (!item) {
+        pos.textContent = 'No example found right now: try again.';
+        ul.innerHTML = '';
+        return;
+      }
+      showPosition(board, item.pos);
+      board.shapes(item.findings.map((f) => ({ orig: f.squares[0], brush: brushOf(drill) })));
+      pos.innerHTML = positionLabel(item.pos);
+      ul.innerHTML = item.findings.map((f) => `<li class="st-f ${drill.kind}"><b>${whose(f, item.pos.fen)}:</b> ${esc(f.text)}</li>`).join('');
+    };
+    const btn = document.getElementById('st-ex-next') as HTMLButtonElement;
+    btn.disabled = false;
+    btn.addEventListener('click', next);
+    el.querySelectorAll<HTMLAnchorElement>('[data-ex]').forEach((a) =>
+      a.addEventListener('click', (e) => {
+        e.preventDefault();
+        drill = t.drills[Number(a.dataset.ex)];
+        el.querySelectorAll('[data-ex]').forEach((x) => x.classList.toggle('on', x === a));
+        next();
+      }),
+    );
+    next();
+  });
+}
+
+// ---------------------------------------------------------------- Practice: Spot it
+
+const ROUND = 10;
+
+function renderPractice(m: Module, t: Topic | null) {
+  const drills = t ? t.drills : topicsOf(m).flatMap((x) => x.drills);
+  logEvent('strategy_page', { module: m.id, page: 'practice', topic: t?.id ?? 'all' });
+  frame(
+    m,
+    t ? t.id : 'practice',
+    `<div class="op-tabs"><span class="st-practice-title"><b>Spot it</b> · ${esc(t ? t.title : 'everything in this module')}</span>${
+      t ? `<a href="#/s/${m.id}/learn/${t.id}">Learn this first</a>` : ''
+    }</div>
+    <div class="study st-board">
+      <div class="board-wrap"><div id="st-board" class="board"></div></div>
+      <div class="study-side">
+        <div class="st-count small muted" id="st-count"></div>
+        <p class="st-ask" id="st-ask">Loading positions…</p>
+        <p class="small muted" id="st-pos"></p>
+        <ul class="st-findings" id="st-list"></ul>
+        <div class="st-actions">
+          <button class="button primary" id="st-check" disabled>Check</button>
+          <button class="button" id="st-next" hidden>Next position</button>
+        </div>
+      </div>
+    </div>`,
+  );
+  const board = new Board(document.getElementById('st-board')!);
+  board.api.set({ draggable: { enabled: false } });
+  const token = pageToken;
+  loadPool().then((pool) => {
+    if (token !== pageToken) return;
+    const items = pickPositions(pool, drills, ROUND);
+    if (!items.length) {
+      document.getElementById('st-ask')!.textContent = 'No positions found right now: try again later.';
+      return;
+    }
+    runRound(m, t, board, items, token);
+  });
+}
+
+function runRound(m: Module, t: Topic | null, board: Board, items: Item[], token: number) {
+  let i = 0;
+  let tapped = new Set<Square>();
+  let checked = false;
+  let solvedCount = 0;
+  let lastTap = { key: '', at: 0 };
+  const $ = (id: string) => document.getElementById(id)!;
+  const checkBtn = $('st-check') as HTMLButtonElement;
+  const nextBtn = $('st-next') as HTMLButtonElement;
+
+  const drawTaps = () => board.shapes([...tapped].map((s) => ({ orig: s, brush: 'blue' as const })));
+
+  board.api.set({
+    events: {
+      select: (key) => {
+        if (token !== pageToken || checked) return;
+        const now = Date.now();
+        // A tap can reach us twice (pointer down and up): ignore the echo.
+        if (lastTap.key === key && now - lastTap.at < 350) return;
+        lastTap = { key, at: now };
+        const s = key as Square;
+        if (tapped.has(s)) tapped.delete(s);
+        else tapped.add(s);
+        board.api.selectSquare(null);
+        drawTaps();
+      },
+    },
+  });
+
+  const show = () => {
+    const it = items[i];
+    tapped = new Set();
+    checked = false;
+    showPosition(board, it.pos);
+    board.api.set({ draggable: { enabled: false } });
+    $('st-count').textContent = `Position ${i + 1} of ${items.length}`;
+    $('st-ask').innerHTML = `${esc(it.drill.ask)}, <b>yours and theirs</b>.`;
+    $('st-pos').innerHTML = `${positionLabel(it.pos)} Tap a square to mark it, tap again to unmark.`;
+    $('st-list').innerHTML = '';
+    checkBtn.hidden = false;
+    checkBtn.disabled = false;
+    checkBtn.textContent = 'Check';
+    nextBtn.hidden = true;
+  };
+
+  const check = () => {
+    const it = items[i];
+    checked = true;
+    const found = it.findings.filter((f) => f.squares.some((s) => tapped.has(s)));
+    const missed = it.findings.filter((f) => !found.includes(f));
+    const answerSquares = new Set(it.findings.flatMap((f) => f.squares));
+    const wrong = [...tapped].filter((s) => !answerSquares.has(s));
+    const solved = !missed.length && !wrong.length;
+    if (solved) solvedCount++;
+    recordAnswer(it.drill.id, it.pos.id, solved);
+    logEvent('strategy_answer', { drill: it.drill.id, pos: it.pos.id, found: found.length, missed: missed.length, wrong: wrong.length });
+    board.shapes([
+      ...found.map((f) => ({ orig: f.squares.find((s) => tapped.has(s))!, brush: 'green' as const })),
+      ...missed.map((f) => ({ orig: f.squares[0], brush: 'yellow' as const })),
+      ...wrong.map((s) => ({ orig: s, brush: 'red' as const })),
+    ]);
+    const line = (f: Finding, ok: boolean) =>
+      `<li class="st-f ${ok ? 'found' : 'missed'}">${ok ? '✓' : '○'} <b>${whose(f, it.pos.fen)}:</b> ${esc(f.text)}</li>`;
+    $('st-list').innerHTML = `
+      <li class="st-verdict ${solved ? 'ok' : ''}">${
+        solved ? 'All spotted.' : `${found.length} of ${it.findings.length} spotted${wrong.length ? `, ${wrong.length} square${wrong.length > 1 ? 's' : ''} marked that ${wrong.length > 1 ? "aren't" : "isn't"} one (red)` : ''}.`
+      }</li>
+      ${found.map((f) => line(f, true)).join('')}
+      ${missed.map((f) => line(f, false)).join('')}
+      ${missed.length ? '<li class="small muted">Yellow: the ones you missed. Green: the ones you found.</li>' : ''}`;
+    checkBtn.hidden = true;
+    nextBtn.hidden = false;
+    nextBtn.textContent = i + 1 < items.length ? 'Next position' : 'See your round';
+    nextBtn.focus();
+  };
+
+  const finish = () => {
+    const el = $('st-content');
+    el.innerHTML = `<section class="card st-done">
+        <h2>Round done: ${solvedCount} of ${items.length} spotted completely</h2>
+        <p>${
+          solvedCount >= items.length * 0.8
+            ? 'Very good: you see these at a glance. Try another kind, or the mixed practice.'
+            : solvedCount >= items.length * 0.5
+              ? 'Good progress. Another round will make it faster.'
+              : 'These take time to see. Read the idea again and look at a few examples, then try another round.'
+        }</p>
+        <div class="st-actions">
+          <a class="button primary" href="#/s/${m.id}/practice${t ? '/' + t.id : ''}" id="st-again">Another round</a>
+          ${t ? `<a class="button" href="#/s/${m.id}/learn/${t.id}">Back to the idea</a>` : ''}
+          <a class="button" href="#/s/${m.id}">All ideas</a>
+        </div>
+      </section>`;
+    document.getElementById('st-again')!.addEventListener('click', (e) => {
+      e.preventDefault();
+      routeStrategy(ctx, ['s', m.id, 'practice', ...(t ? [t.id] : [])]);
+    });
+  };
+
+  checkBtn.addEventListener('click', check);
+  nextBtn.addEventListener('click', () => {
+    i++;
+    if (i < items.length) show();
+    else finish();
+  });
+  show();
+}
+
+
+/** The Strategy card on the Home page: the next idea to read, or a practice round. */
+export function strategyHomeCard(): string {
+  const p = strategyProgress();
+  const next = MODULES.flatMap((m) => topicsOf(m).map((t) => ({ m, t }))).find(({ t }) => !p.read[t.id]);
+  const read = MODULES.reduce((n, m) => n + topicsOf(m).filter((t) => p.read[t.id]).length, 0);
+  const total = MODULES.reduce((n, m) => n + topicsOf(m).length, 0);
+  const practised = Object.values(p.drills).reduce((n, s) => n + s.seen, 0);
+  return `<section class="card today-card strategy">
+      <div class="tc-head"><span class="tc-icon">🧭</span><h2>Strategy</h2></div>
+      <p>Weaknesses on both sides, and the best squares for your pieces. ${read} of ${total} ideas read${practised ? `, ${practised} positions practised` : ''}.</p>
+      ${next ? `<a class="button primary" href="#/s/${next.m.id}/learn/${next.t.id}">Next idea: ${esc(next.t.title)}</a>` : ''}
+      <a class="button" href="#/s/weaknesses/practice">Spot the weaknesses</a>
+      <a class="button" href="#/s/placement/practice">Spot good and bad pieces</a>
+    </section>`;
+}

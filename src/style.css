@@ -93,7 +93,8 @@ a {
   gap: 0.75rem;
   padding: 0.5rem 0.75rem;
 }
-.top.view-openings .top-inner {
+.top.view-openings .top-inner,
+.top.view-strategy .top-inner {
   max-width: 1320px;
 }
 .top .brand {
@@ -596,12 +597,17 @@ input {
     flex: 1;
     border-radius: 14px;
   }
+  .top nav {
+    min-width: 0;
+    gap: 0;
+  }
   .top nav button {
     flex: 1;
+    min-width: 0;
     flex-direction: column;
     justify-content: center;
     gap: 1px;
-    padding: 0.3rem 0.2rem;
+    padding: 0.3rem 0.1rem;
     min-height: 44px;
     border-radius: 11px;
     font-size: 0.7rem;
@@ -1424,10 +1430,12 @@ a.opening-card:hover {
   text-decoration: none;
 }
 @media (min-width: 980px) {
-  main.view-openings {
+  main.view-openings,
+  main.view-strategy {
     max-width: 1360px;
   }
-  .top.view-openings .top-inner {
+  .top.view-openings .top-inner,
+  .top.view-strategy .top-inner {
     max-width: 1360px;
   }
   .op-page {
@@ -2492,4 +2500,171 @@ button.gmove.cur sup {
   content: '− ';
   color: var(--miss);
   font-weight: 700;
+}
+
+/* ---------- Strategy: weaknesses and piece placement */
+.st-nav-group {
+  margin: 0.8rem 0 0.2rem;
+  padding: 0 0.75rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.st-group {
+  margin: 1.2rem 0 0.5rem;
+  font-size: 1.05rem;
+}
+.st-topics {
+  display: grid;
+  gap: 0.6rem;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+}
+.st-topic {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.st-topic p {
+  margin: 0;
+}
+.st-topic-title {
+  font-weight: 700;
+  color: inherit;
+  text-decoration: none;
+}
+.st-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.4rem;
+}
+.st-read,
+.st-good {
+  color: var(--good);
+}
+.st-ok {
+  color: var(--ok);
+}
+.st-low {
+  color: var(--miss);
+}
+.st-questions {
+  margin: 0.2rem 0 0.8rem;
+  padding-left: 1.3rem;
+}
+.st-questions li {
+  margin: 0.2rem 0;
+  font-weight: 600;
+}
+.st-learn h1 {
+  margin: 0 0 0.3rem;
+  font-size: 1.4rem;
+}
+.st-learn h3 {
+  margin: 1rem 0 0.2rem;
+  font-size: 1rem;
+}
+.st-two {
+  display: grid;
+  gap: 0 1.2rem;
+}
+.st-ideas {
+  margin-top: 0.8rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.st-examples,
+.st-learn {
+  margin-bottom: 0.8rem;
+}
+.st-findings {
+  list-style: none;
+  margin: 0.4rem 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+.st-f {
+  padding: 0.45rem 0.6rem;
+  border-radius: 8px;
+  border-left: 4px solid var(--line);
+  background: var(--card);
+  font-size: 0.95rem;
+}
+.st-f.weak,
+.st-f.bad {
+  border-left-color: var(--miss);
+}
+.st-f.good,
+.st-f.found {
+  border-left-color: var(--good);
+}
+.st-f.missed {
+  border-left-color: var(--ok);
+  background: var(--ok-bg);
+}
+.st-verdict {
+  font-weight: 700;
+  color: var(--miss);
+}
+.st-verdict.ok {
+  color: var(--good);
+}
+.st-ask {
+  font-size: 1.05rem;
+  margin: 0.2rem 0;
+}
+.st-practice-title {
+  padding: 0.45rem 0.2rem;
+  margin-right: auto;
+}
+.st-coming ul {
+  margin: 0.3rem 0 0;
+  padding-left: 1.2rem;
+}
+.st-coming li {
+  margin: 0.3rem 0;
+}
+.st-done h2 {
+  margin-top: 0;
+}
+.st-modules {
+  margin-bottom: 1rem;
+}
+@container (min-width: 760px) {
+  .st-two {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* The topic list lives in the sidebar on wide screens; on phones the overview lists the topics. */
+.st-page .op-sections a {
+  white-space: normal;
+  text-align: left;
+}
+@media (max-width: 979px) {
+  .st-page .op-sections .st-tl:not(.on),
+  .st-page .st-nav-group {
+    display: none;
+  }
+}
+@media (min-width: 980px) {
+  .st-page .op-nav {
+    max-height: calc(100vh - 90px);
+    overflow-y: auto;
+  }
+  .st-page .op-sections a {
+    min-height: 34px;
+    padding: 0.4rem 0.75rem;
+    font-size: 0.9rem;
+  }
+}
+@media (max-width: 380px) {
+  .top nav button {
+    font-size: 0.6rem;
+    letter-spacing: -0.01em;
+  }
 }

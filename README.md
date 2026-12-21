@@ -18,7 +18,9 @@ Openings you play as **Black** are organised around the opponent's choices, beca
 
 Every opening page also has a **📋 Overview** button (key O) that opens the cheat sheet and the opening card over the page without losing your place, and a **✎ Note** button (key N). A note saves your words with the position on the board and the arrows you drew. The opening's **My notes** section lists them with Claude's answers (✓ correct, ~ partly, ✗ not quite, plus a comment), and you can reply. In Explore a green **engine arrow** shows the best move for the side to move; it has an on/off switch.
 
-The third part is **My games**: your own games against people on chess.com, reviewed by Claude. Each review has the story of the game, the key moments, what went well and what didn't, and a comment on every move (for the opponent's moves, what they were probably thinking), on a board with an evaluation and clock graph. Above the list, a profile sums up your strengths and weaknesses across all reviewed games.
+The third part is **Strategy**: what to do when there is no tactic. It has two modules, **Weaknesses, theirs and yours** (loose and hanging pieces, pins, the king in the centre, broken pawn cover, the back rank, isolated, doubled and backward pawns, holes) and **Piece placement** (knights, bishops, rooks, queen and king: good and bad squares). Each idea has a Learn page (what it is, how to spot it, what to do when it's theirs or yours) with endless examples from real game positions, and **Spot it** practice: tap every weakness or well/badly placed piece you see, yours and theirs, and the answer is checked at once (no clock). The findings come from `src/strategy/detect.ts`, plain rules on the board (who guards what, where the pawns are, which files are open), not the engine. Progress per idea is synced like the rest ('cc.strategy').
+
+The fourth part is **My games**: your own games against people on chess.com, reviewed by Claude. Each review has the story of the game, the key moments, what went well and what didn't, and a comment on every move (for the opponent's moves, what they were probably thinking), on a board with an evaluation and clock graph. Above the list, a profile sums up your strengths and weaknesses across all reviewed games.
 
 Lines open on one shared study board, with a move tree beside it that shows the current line and the branches near the current move; hover a move to preview it. The **Home** page shows today's Fast move session, where you are in your opening, and the key positions still to solve. Pages have their own addresses (`#/o/italian/traps`, …), so the back button and bookmarks work.
 
@@ -53,7 +55,8 @@ node --experimental-strip-types scripts/analyse-games.ts <chess.com username> [o
 
 - `src/fastmove.ts`: sorts positions into kinds and judges a move
 - `src/chesslib.ts`: exact board facts (exchanges, attacked pieces, material)
-- `src/path.ts`: stages and pass marks
+- `src/path.ts`: the Fast move stages and pass marks
+- `src/strategy/`: the Strategy modules: `topics.ts` (the ideas and their texts), `detect.ts` (finds them in a position), `pages.ts` (Learn, Spot it, the module pages), `store.ts` (progress)
 - `src/mygames.ts`: chess.com import and background analysis
 - `src/openings/`: opening lessons and the ideas library, and the screens: `pages.ts` (routes and section pages), `study.ts` (the study board), `train.ts` (key positions and Explore), `tree.ts` (the move tree), `sections.ts` (cards and the path), `store.ts` (progress). Every opening must have `mistakes`, `defences`, `trapsToAvoid`, a `cheatSheet`, `keyPositions` and `modelGames` (with a source); the checker enforces it.
 - `src/coach/`: notes (`notes.ts`), My games (`games.ts`), the data format (`types.ts`), loading the coach's files (`data.ts`), and `spot.ts` (which position a board page is showing, for notes)
