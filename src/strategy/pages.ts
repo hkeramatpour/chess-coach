@@ -15,7 +15,7 @@ import { logEvent } from '../log.ts';
 import { loadPool } from '../pool.ts';
 import { store } from '../store.ts';
 import { bindIdeas, closeIdea, esc, ideaChips, paras } from '../openings/ui.ts';
-import { detect, type Finding } from './detect.ts';
+import { alsoRight, detect, type Finding } from './detect.ts';
 import { useAsk, useKinds, useQuestion, usesIt, type UseQuestion } from './useit.ts';
 import {
   CONV_DRILL,
@@ -618,13 +618,19 @@ function runRound(m: Module, t: Topic | null, board: Board, items: Item[], token
     const found = it.findings.filter((f) => f.squares.some((s) => tapped.has(s)));
     const missed = it.findings.filter((f) => !found.includes(f));
     const answerSquares = new Set(it.findings.flatMap((f) => f.squares));
-    const wrong = [...tapped].filter((s) => !answerSquares.has(s));
+    // Right to tap, but not asked for: not wrong when tapped, not missed when left.
+    const extras = alsoRight(it.pos.fen, it.drill.id).filter((f) => !f.squares.some((s) => answerSquares.has(s)));
+    const extraTapped = extras.filter((f) => f.squares.some((s) => tapped.has(s)));
+    const extraShown = [...extraTapped, ...extras.filter((f) => !extraTapped.includes(f) && f.extra === 'attacked')];
+    const extraSquares = new Set(extras.flatMap((f) => f.squares));
+    const wrong = [...tapped].filter((s) => !answerSquares.has(s) && !extraSquares.has(s));
     const solved = !missed.length && !wrong.length;
     if (solved) solvedCount++;
     recordAnswer(it.drill.id, it.pos.id, solved);
     logEvent('strategy_answer', { drill: it.drill.id, pos: it.pos.id, found: found.length, missed: missed.length, wrong: wrong.length });
     board.shapes([
       ...found.map((f) => ({ orig: f.squares.find((s) => tapped.has(s))!, brush: 'green' as const })),
+      ...extraTapped.map((f) => ({ orig: f.squares[0], brush: 'green' as const })),
       ...missed.map((f) => ({ orig: f.squares[0], brush: 'yellow' as const })),
       ...wrong.map((s) => ({ orig: s, brush: 'red' as const })),
     ]);
@@ -636,6 +642,12 @@ function runRound(m: Module, t: Topic | null, board: Board, items: Item[], token
       }</li>
       ${found.map((f) => line(f, true)).join('')}
       ${missed.map((f) => line(f, false)).join('')}
+      ${extraShown
+        .map(
+          (f) =>
+            `<li class="st-f ${extraTapped.includes(f) ? 'found' : ''}">${extraTapped.includes(f) ? '✓ Also right.' : 'Also:'} <b>${whose(f, it.pos.fen)}:</b> ${esc(f.text)}</li>`,
+        )
+        .join('')}
       ${missed.length ? '<li class="small muted">Yellow: the ones you missed. Green: the ones you found.</li>' : ''}`;
     checkBtn.hidden = true;
     nextBtn.hidden = false;
