@@ -46,7 +46,12 @@ export type DrillId =
   | 'conv-safe'
   | 'conv-trade'
   | 'conv-passer'
-  | 'conv-king';
+  | 'conv-king'
+  // development and the initiative (found by develop.ts)
+  | 'dev-count'
+  | 'dev-develop'
+  | 'dev-tempo'
+  | 'dev-open';
 
 export interface Finding {
   drill: DrillId;
@@ -735,6 +740,10 @@ const DETECTORS: Record<DrillId, (pos: Pos) => Finding[]> = {
   'conv-trade': () => [],
   'conv-passer': () => [],
   'conv-king': () => [],
+  'dev-count': () => [],
+  'dev-develop': () => [],
+  'dev-tempo': () => [],
+  'dev-open': () => [],
 };
 
 /** Everything one drill finds in a position. */
