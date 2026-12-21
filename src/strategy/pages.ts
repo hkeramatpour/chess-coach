@@ -30,6 +30,7 @@ import {
   type ConvIdea,
   type ConvQuestion,
 } from './convert.ts';
+import { endgameAsk, endgamePositions, endgameRecord, goodMoves, kpkJudge, loadEndgames, squareAnswer } from './endgames.ts';
 import { countQuestion, devAsk, devQuestion, ideaText as devIdeaText, type DevIdea } from './develop.ts';
 import { howStopped, loadThreats, threatQuestion, type ThreatQuestion } from './threats.ts';
 import { engineVerdict, loadTrades, tradeQuestion, type TradeQuestion } from './trades.ts';
@@ -64,6 +65,7 @@ export function routeStrategy(c: StrategyContext, parts: string[]) {
   const topic = topicsOf(m).find((t) => t.id === id);
   if (section === 'learn' && topic) return renderLearn(m, topic);
   if (section === 'use' && hasUse(m)) return renderUsePractice(m, topic && useDrills(topic).length ? topic : null);
+  if (section === 'practice' && m.id === 'endgames') return renderEndgamePractice(m, topic && topic.drills.length ? topic : null);
   if (section === 'practice' && m.id === 'development') return renderDevPractice(m, topic && topic.drills.length ? topic : null);
   if (section === 'practice' && m.id === 'convert') return renderConvertPractice(m, topic && topic.drills.length ? topic : null);
   if (section === 'practice' && m.id === 'worst-piece') return renderWorstPractice(m);
@@ -94,7 +96,7 @@ function topicStatus(t: Topic): string {
     if (s.seen) {
       parts.push(`${s.seen} position${s.seen > 1 ? 's' : ''}`);
       // Tapping drills are "spotted"; the ones you answer by playing or choosing are "right".
-      const word = t.drills.every((d) => !d.mode && !['worst', 'improve'].includes(d.id) && !/^(trade|opp|conv|dev)-/.test(d.id)) ? 'spotted' : 'right';
+      const word = t.drills.every((d) => !d.mode && !['worst', 'improve'].includes(d.id) && !/^(trade|opp|conv|dev|eg)-/.test(d.id)) ? 'spotted' : 'right';
       if (s.rate !== null) parts.push(`<b class="${s.rate >= 0.8 ? 'st-good' : s.rate >= 0.5 ? 'st-ok' : 'st-low'}">${Math.round(100 * s.rate)}%</b> ${word} lately`);
     } else parts.push('<span class="muted">not practised yet</span>');
   } else parts.push('<span class="muted">reading only, for now</span>');
@@ -281,6 +283,26 @@ function findingsFor(pos: DrillPosition, drill: Drill): Finding[] {
       },
     ];
   }
+  if (drill.id.startsWith('eg-')) {
+    const rec = endgameRecord(pos);
+    if (!rec || `eg-${rec.kind}` !== drill.id) return [];
+    if (rec.kind === 'square') {
+      const a = squareAnswer(rec);
+      const k = a.shapes[a.shapes.length - 1].orig;
+      return [{ drill: drill.id, side: turnOf(pos.fen), squares: [k], text: a.text.join(' '), arrows: a.shapes.filter((s) => s.dest).map((s) => ({ orig: s.orig, dest: s.dest!, brush: 'blue' as const })) }];
+    }
+    const best = goodMoves(rec);
+    if (!best.length) return [];
+    return [
+      {
+        drill: drill.id,
+        side: turnOf(pos.fen),
+        squares: [best[0].from],
+        text: `${best.length > 1 ? `Two moves ${rec.kind === 'win' ? 'win' : 'hold'} here: ${best.map((b) => b.san).join(' and ')}. ` : ''}${kpkJudge(rec, best[0]).text}`,
+        arrows: best.map((b) => ({ orig: b.from, dest: b.to })),
+      },
+    ];
+  }
   if (drill.id === 'dev-count') {
     const q = countQuestion(pos);
     if (!q || q.answer === 'equal') return [];
@@ -391,7 +413,9 @@ function positionLabel(pos: DrillPosition) {
   const from =
     pos.source.type === 'mygame'
       ? `from your game against ${esc(pos.source.opponent)}`
-      : pos.later
+      : pos.synthetic
+        ? 'a training position (made up, not from a game)'
+        : pos.later
         ? `from a real game, ${pos.later} move${pos.later > 1 ? 's' : ''} on in the engine's best line`
         : 'from a real game';
   return `You are ${side} (${side} to move), ${from}${pos.last ? `, after ${esc(pos.last.san)}` : ''}.`;
@@ -428,7 +452,7 @@ function renderLearn(m: Module, t: Topic) {
                 <ul class="st-findings" id="st-ex-list"></ul>
                 <div class="st-actions">
                   <button class="button" id="st-ex-next" disabled>Another example</button>
-                  <a class="button primary" href="#/s/${m.id}/practice/${t.id}">${['worst-piece', 'opponent', 'trades', 'convert', 'development'].includes(m.id) ? 'Practise this' : 'Spot it'}</a>
+                  <a class="button primary" href="#/s/${m.id}/practice/${t.id}">${['worst-piece', 'opponent', 'trades', 'convert', 'development', 'endgames'].includes(m.id) ? 'Practise this' : 'Spot it'}</a>
                   ${hasUse(m) && useDrills(t).length ? `<a class="button primary" href="#/s/${m.id}/use/${t.id}">Use it</a>` : ''}
                 </div>
               </div>
@@ -441,8 +465,8 @@ function renderLearn(m: Module, t: Topic) {
   const board = new Board(document.getElementById('st-board')!);
   let drill = t.drills[0];
   const token = pageToken;
-  Promise.all([loadPool(), m.id === 'trades' ? loadTrades() : null, m.id === 'opponent' ? loadThreats() : null, m.id === 'convert' ? loadConvert() : null]).then(([base, , , extra]) => {
-    const pool = extra ? [...base, ...extra] : base;
+  Promise.all([loadPool(), m.id === 'trades' ? loadTrades() : null, m.id === 'opponent' ? loadThreats() : null, m.id === 'convert' ? loadConvert() : null, m.id === 'endgames' ? loadEndgames() : null]).then(([base, , , extra, eg]) => {
+    const pool = eg ? endgamePositions(eg) : extra ? [...base, ...extra] : base;
     if (token !== pageToken) return;
     const next = () => {
       const [item] = pickPositions(pool, [drill], 1, 2);
@@ -1488,6 +1512,8 @@ interface MoveItem {
   engineText?: string;
   /** Your move, judged: the engine's verdict and `after` (its view after your move) are given. */
   judge?(move: Move, verdict: ReturnType<typeof gradeMove>, after: AfterAnalysis): Judged;
+  /** Judged exactly, without the engine (made-up endgames): used instead of `judge`. */
+  judgeExact?(move: Move): Judged & { shapes?: Shape[] };
   /** A question answered with buttons instead of a move: the labels, and the answer judged. */
   choices?: string[];
   choose?(index: number): Judged & { shapes?: Shape[] };
@@ -1604,6 +1630,24 @@ function runMoveRound(m: Module, round: MoveRound, board: Board, items: MoveItem
     if (!live() || busy) return;
     busy = true;
     const item = items[i];
+    if (item.judgeExact) {
+      busy = false; // answered at once: nothing to wait for
+      tries++;
+      const r = item.judgeExact(move);
+      if (tries === 1) {
+        if (r.solved) right++;
+        recordAnswer(item.record, item.pos.id, r.solved);
+        logEvent('strategy_answer', { drill: item.record, pos: item.pos.id, move: move.san, solved: r.solved });
+      }
+      board.freeze();
+      $('st-list').innerHTML = shown(r);
+      board.shapes([...item.marks, { orig: move.from as Square, dest: move.to as Square, brush: r.solved ? 'green' : 'blue' }, ...(r.shapes ?? [])]);
+      retryBtn.hidden = r.solved;
+      ideaBtn.hidden = r.solved || !item.engine;
+      nextBtn.hidden = false;
+      nextBtn.textContent = i + 1 < items.length ? 'Next position' : 'See your round';
+      return;
+    }
     if (!item.judge) return;
     tries++;
     board.freeze();
@@ -1921,6 +1965,82 @@ function renderDevPractice(m: Module, t: Topic | null) {
   );
 }
 
+// ---------------------------------------------------------------- Practice: Simple endgames
+
+function endgameItem(pos: DrillPosition): MoveItem | null {
+  const rec = endgameRecord(pos);
+  if (!rec) return null;
+  if (rec.kind === 'square') {
+    const a = squareAnswer(rec);
+    return {
+      pos,
+      ask: endgameAsk(rec),
+      marks: [],
+      record: 'eg-square',
+      choices: ['Yes, it catches the pawn', 'No, the pawn queens'],
+      choose(k) {
+        const ok = (k === 0) === a.catches;
+        return {
+          solved: ok,
+          head: ok ? `✓ Right: ${a.catches ? 'the king catches it' : 'the pawn queens'}.` : `Not this time: ${a.catches ? 'the king catches it' : 'the pawn queens'}.`,
+          lines: a.text,
+          shapes: a.shapes,
+        };
+      },
+    };
+  }
+  const best = goodMoves(rec);
+  if (!best.length) return null;
+  return {
+    pos,
+    ask: endgameAsk(rec),
+    marks: [],
+    record: rec.kind === 'win' ? 'eg-win' : 'eg-hold',
+    engine: best[0],
+    engineText: `${kpkJudge(rec, best[0]).text}${best.length > 1 ? ` (${best[1].san} works too.)` : ''}`,
+    judgeExact(move) {
+      const j = kpkJudge(rec, move);
+      const goal = rec.kind === 'win' ? 'wins' : 'holds the draw';
+      return {
+        solved: j.good,
+        head: j.good ? `✓ ${move.san} ${goal}.` : `${move.san} ${rec.kind === 'win' ? 'only draws' : 'loses'}.`,
+        lines: [j.text],
+        shapes: j.refute ? [{ orig: j.refute.from as Square, dest: j.refute.to as Square, brush: 'red' }] : [],
+      };
+    },
+  };
+}
+
+function renderEndgamePractice(m: Module, t: Topic | null) {
+  logEvent('strategy_page', { module: m.id, page: 'practice', topic: t?.id ?? 'all' });
+  const drills = new Set((t ? t.drills : topicsOf(m).flatMap((x) => x.drills)).map((d) => d.id));
+  renderMoveRound(
+    m,
+    t ? t.id : 'practice',
+    {
+      title: `<b>${esc(t ? t.drills[0].label : 'Simple endgames')}</b> · ${t ? esc(t.title) : 'king and pawn against king'}`,
+      learn: t ? { href: `#/s/${m.id}/learn/${t.id}`, text: 'Learn this first' } : undefined,
+      again: ['s', m.id, 'practice', ...(t ? [t.id] : [])],
+      summary: (right, n) =>
+        right >= n * 0.8
+          ? 'Very good: these positions come up again and again, and you know them now.'
+          : right >= n * 0.5
+            ? 'Good progress. The ideas are few: the square, the opposition, the key squares. Read the explanations on the ones you missed.'
+            : 'These need a few rounds to sink in. Read the idea again: the rule of the square first, then the opposition.',
+    },
+    (token) =>
+      loadEndgames().then((list) =>
+        pickMoveItems(
+          endgamePositions(list.filter((r) => drills.has(`eg-${r.kind}` as Drill['id']))),
+          ROUND,
+          drills.size > 1 ? 4 : ROUND,
+          token,
+          (pos) => endgameItem(pos),
+        ),
+      ),
+  );
+}
+
 /** The Strategy card on the Home page: the next idea to read, or a practice round. */
 export function strategyHomeCard(): string {
   const p = strategyProgress();
@@ -1930,7 +2050,7 @@ export function strategyHomeCard(): string {
   const practised = Object.values(p.drills).reduce((n, s) => n + s.seen, 0);
   return `<section class="card today-card strategy">
       <div class="tc-head"><span class="tc-icon">🧭</span><h2>Strategy</h2></div>
-      <p>Weaknesses on both sides, the best squares for your pieces, pawn structures and breaks, good and bad trades, what your opponent wants, what to do when nothing is happening, how to win a won game, and how to use time in the opening. ${read} of ${total} ideas read${practised ? `, ${practised} positions practised` : ''}.</p>
+      <p>Weaknesses on both sides, the best squares for your pieces, pawn structures and breaks, good and bad trades, what your opponent wants, what to do when nothing is happening, how to win a won game, how to use time in the opening, and simple endgames. ${read} of ${total} ideas read${practised ? `, ${practised} positions practised` : ''}.</p>
       ${next ? `<a class="button primary" href="#/s/${next.m.id}/learn/${next.t.id}">Next idea: ${esc(next.t.title)}</a>` : ''}
       <a class="button" href="#/s/weaknesses/practice">Spot the weaknesses</a>
       <a class="button" href="#/s/placement/practice">Spot good and bad pieces</a>
@@ -1940,5 +2060,6 @@ export function strategyHomeCard(): string {
       <a class="button" href="#/s/opponent/practice">What do they want?</a>
       <a class="button" href="#/s/convert/practice">Keep it winning</a>
       <a class="button" href="#/s/development/practice">Development and the initiative</a>
+      <a class="button" href="#/s/endgames/practice">Simple endgames</a>
     </section>`;
 }
