@@ -19,6 +19,7 @@ import { logEvent } from './log.ts';
 import { pullState } from './sync.ts';
 import { DESTINATION, evaluatePath, type StageStatus } from './path.ts';
 import { leaveGames, routeGames } from './coach/games.ts';
+import { runPasteAnalysis, setPasteEngine } from './coach/pasted.ts';
 import { leaveOpenings, openingSummary, routeOpenings } from './openings/pages.ts';
 import { OPENINGS } from './openings/model.ts';
 import { allProgress } from './openings/store.ts';
@@ -138,7 +139,7 @@ function route() {
   else if (view === 'openings')
     routeOpenings({ shell: (body) => shell('openings', body), engine: judge, engineReady: judgeReady }, parts, new URLSearchParams(query));
   else if (view === 'strategy') routeStrategy({ shell: (body) => shell('strategy', body), engine: judge, engineReady: judgeReady }, parts);
-  else if (view === 'games') routeGames({ shell: (body) => shell('games', body) }, parts, new URLSearchParams(query));
+  else if (view === 'games') routeGames({ shell: (body) => shell('games', body), engine: judge, engineReady: judgeReady }, parts, new URLSearchParams(query));
   else if (view === 'progress') renderProgress();
   else if (view === 'settings') renderSettings();
 }
@@ -956,7 +957,15 @@ const boot = (how: string) => {
   route();
   logEvent('boot', { how, ms: Math.round(performance.now() - bootStart) });
   // The background engine (your imported games) starts once the screen is up.
-  window.setTimeout(() => background.init({ Hash: 16 }).then(() => analyzer.run()), 3000);
+  // Pasted games (My games) go first: the imported-games analysis waits while one is analysed.
+  window.setTimeout(() => {
+    const ready = background.init({ Hash: 16 });
+    setPasteEngine(background, ready, (p) => analyzer.pause(p));
+    void ready.then(() => {
+      void runPasteAnalysis();
+      void analyzer.run();
+    });
+  }, 3000);
 };
 pulled.then((applied) => {
   if (!bootDone) boot('synced');

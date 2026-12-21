@@ -2128,6 +2128,7 @@ a.game-card:hover {
   background: var(--miss-bg);
   color: var(--miss);
 }
+.tag.res-none,
 .tag.res-draw {
   background: #ece9e1;
   color: var(--muted);
@@ -2673,4 +2674,58 @@ button.gmove.cur sup {
     font-size: 0.6rem;
     letter-spacing: -0.01em;
   }
+}
+
+/* My games: paste any game */
+.paste-card h2 {
+  margin: 0 0 0.3rem;
+  font-size: 1.15rem;
+}
+.paste-card textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font: 0.85rem/1.4 ui-monospace, monospace;
+  padding: 0.5rem;
+  border: 1px solid var(--line, #ddd6c6);
+  border-radius: 8px;
+  background: #fff;
+  resize: vertical;
+  margin: 0.4rem 0;
+}
+.pg-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.pg-found {
+  margin-top: 0.6rem;
+}
+.pg-found p {
+  margin: 0.3rem 0;
+}
+.pg-error {
+  color: var(--miss);
+  margin: 0.5rem 0 0;
+}
+.pg-progress {
+  margin-top: 0.5rem;
+}
+.pg-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: #e6e1d4;
+  overflow: hidden;
+  margin-bottom: 0.3rem;
+}
+.pg-bar i {
+  display: block;
+  height: 100%;
+  background: var(--good);
+  transition: width 0.3s;
+}
+.try-note.try-good {
+  border-left-color: var(--good);
+}
+.try-note.try-miss {
+  border-left-color: var(--miss);
 }

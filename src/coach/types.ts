@@ -32,7 +32,7 @@ export interface GameReview {
   me: 'white' | 'black';
   white: { name: string; rating: number };
   black: { name: string; rating: number };
-  result: 'win' | 'loss' | 'draw';
+  result: 'win' | 'loss' | 'draw' | 'none'; // none: a pasted game without a result
   how: string; // "on time", "by checkmate", "by resignation", "when your opponent left", "by leaving the game"
   opening: string;
   headline: string; // one sentence: the story of the game
