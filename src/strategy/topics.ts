@@ -67,7 +67,7 @@ const weaknesses: Module = {
           title: 'Loose pieces',
           short: 'A piece that nothing guards. It is not lost yet, but one attack, a fork or a check, and it is.',
           what: 'A loose piece is a piece that no other piece or pawn guards. Nothing attacks it right now, so it looks fine. But "loose pieces drop off": the moment the opponent finds a move that attacks it together with something else (a fork, a check, a discovered attack), it is lost.',
-          spot: 'For every piece, ask: "if it were taken, could I take back?" If not, it is loose. Look first at pieces that have moved far forward and at rooks still in the corners, the usual loose ones.',
+          spot: 'For every piece, ask: "if it were taken, could I take back?" If not, it is loose. Look first at pieces that have moved far forward: they are the usual loose ones. (A rook still in its corner is often loose too. The practice doesn\'t ask for pieces on their starting squares, but tapping one is not wrong.)',
           theirs: 'Look for a move that attacks the loose piece and something else at the same time: a fork with a knight or a queen, a check that also hits it, or a pawn push that uncovers an attack. Two threats at once, and one of them works.',
           yours: 'Guard it, or put it on a square where it is guarded. Before every move, check: does the piece I move leave something loose behind?',
           drills: [{ id: 'loose', kind: 'weak', ask: 'Tap every loose piece (knights, bishops, rooks, queens nobody guards)', label: 'Loose pieces' }],

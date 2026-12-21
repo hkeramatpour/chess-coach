@@ -73,6 +73,8 @@ export interface Finding {
   text: string;
   /** Arrows to draw with it: a route or a move. */
   arrows?: { orig: Square; dest: Square; brush?: 'green' | 'red' | 'blue' | 'yellow' }[];
+  /** For alsoRight findings: why the drill doesn't ask for it. */
+  extra?: 'attacked' | 'home';
 }
 
 const FILES = 'abcdefgh';
@@ -154,6 +156,30 @@ function loose(pos: Pos): Finding[] {
     out.push({ drill: 'loose', side: p.color, squares: [p.square], text: `${cap(pieceOn(p, p.square))} is loose: no piece or pawn guards it.` });
   }
   return out;
+}
+
+/**
+ * Unguarded pieces the loose drill doesn't ask for, but that are not a wrong tap either:
+ * ones already attacked (worse than loose: hanging) and ones still on their starting square.
+ */
+function looseToo(pos: Pos): Finding[] {
+  const out: Finding[] = [];
+  for (const p of pos.pieces) {
+    if (!['n', 'b', 'r', 'q'].includes(p.type)) continue;
+    if (pos.attackers(p.square, p.color).length) continue;
+    const att = pos.attackers(p.square, other(p.color));
+    const name = pieceOn(p, p.square);
+    if (att.length)
+      out.push({ drill: 'loose', side: p.color, squares: [p.square], text: `${cap(name)} is loose, and ${pieceOn(pos.at(att[0])!, att[0])} already attacks it: that is worse than loose, it can be taken now (see "Attacked more than guarded").`, extra: 'attacked' });
+    else if (HOME[p.color][p.type]?.includes(p.square))
+      out.push({ drill: 'loose', side: p.color, squares: [p.square], text: `${cap(name)} is loose too. Pieces still on their starting square are not asked for here, but you are right to see it.`, extra: 'home' });
+  }
+  return out;
+}
+
+/** Findings that are right to tap in a drill without being required (only the loose drill has them). */
+export function alsoRight(fen: string, drill: DrillId): Finding[] {
+  return drill === 'loose' ? looseToo(new Pos(fen)) : [];
 }
 
 /** Pieces and pawns that are attacked and not guarded well enough. */
