@@ -2602,6 +2602,9 @@ button.gmove.cur sup {
 .st-f.found {
   border-left-color: var(--good);
 }
+.st-actions[hidden] {
+  display: none;
+}
 .st-f.wrong {
   border-left-color: var(--miss);
 }

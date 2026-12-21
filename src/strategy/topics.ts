@@ -424,7 +424,82 @@ const pawns: Module = {
   ],
 };
 
-export const MODULES: Module[] = [weaknesses, placement, worstPiece, pawns];
+const trades: Module = {
+  id: 'trades',
+  name: 'Good and bad trades',
+  tagline: 'When to swap pieces and when to keep them: trade when ahead, trade your bad pieces for their good ones, mind the bishop pair and the pawns.',
+  intro:
+    'Every game has moments where you can swap a piece for one of theirs. A trade looks equal (a knight for a knight, a rook for a rook), but it rarely is: it changes who has the better pieces, how the pawns look, and how close the game is to an endgame. Good players trade on purpose.\n\nThis module gives you the questions to ask before you take. Practice ("Trade or not?") shows you a trade in a real position: decide whether it is good for you, then see the reasons and the engine\'s verdict. Every position is chosen so that the reasons and the engine agree.',
+  questions: ['After the trade, are my remaining pieces better or worse than theirs?', 'Does the trade bring me closer to what I want: a won endgame, a safe king, weak enemy pawns?'],
+  groups: [
+    {
+      title: 'Before you trade, ask',
+      topics: [
+        {
+          id: 'trade-ahead',
+          title: 'Ahead? Trade pieces. Behind? Keep them.',
+          short: 'When you are ahead in material, every trade of pieces brings you closer to a won endgame. When you are behind, avoid trades.',
+          what: 'An extra pawn or piece counts for more as the board empties. With all the pieces on, the side that is behind can still attack, set traps and create chaos. With few pieces left, an extra piece or a passed pawn simply wins.\n\nSo the rule is: ahead in material, trade pieces (not pawns: the pawns are what you will promote). Behind, avoid trades and keep the position complicated.',
+          spot: 'Count the material before you trade: pawns 1, knights and bishops 3, rooks 5, the queen 9. Then ask whether the trade makes the board emptier for the side that is ahead.',
+          theirs: 'If they are ahead and offer trades, avoid them when you can: move your piece away, or keep it guarded and let them decide. Every trade you accept makes their job easier.',
+          yours: 'If you are ahead, offer trades: put your piece opposite theirs, so that they must trade or retreat. Trading queens when you are a piece up is almost always right.',
+          heads: ['When they are ahead', 'When you are ahead'],
+          drills: [{ id: 'trade-material', kind: 'good', ask: 'Good trade or not?', label: 'Ahead or behind' }],
+          ideas: ['trades'],
+        },
+        {
+          id: 'trade-pieces',
+          title: 'Trade your bad pieces, keep your good ones',
+          short: 'Swap your worst piece for their best one; don\'t give your best piece for one of theirs that does nothing.',
+          what: 'Two pieces of the same value are rarely worth the same on the board. A bishop shut in by its own pawns is worth less than a knight on an outpost; a rook on an open file more than a rook behind its pawns.\n\nSo before you trade, compare: is the piece I give one of my best or one of my worst? Is the piece I take one of their best or one of their worst? Trade your bad pieces for their good ones, and keep your good ones.',
+          spot: 'Use the counting from "Improve your worst piece": how many safe squares does each of the two pieces have? The one with fewer is the worse piece.',
+          theirs: 'If their best piece (a knight on an outpost, a bishop on a long diagonal) can be traded for one of your ordinary pieces, do it: you take away their best piece.',
+          yours: 'Don\'t trade your best piece "because it\'s equal". If their piece is bad, leave it on the board: it is their problem, not yours.',
+          heads: ['Their pieces', 'Your pieces'],
+          drills: [{ id: 'trade-activity', kind: 'good', ask: 'Good trade or not?', label: 'Good and bad pieces' }],
+          ideas: ['bad-bishop'],
+        },
+        {
+          id: 'trade-pair',
+          title: 'Bishop or knight? The bishop pair',
+          short: 'Two bishops together are strong, especially in open positions: don\'t give one up for a knight without a reason.',
+          what: 'A bishop and a knight are both worth about 3, but they are different. Bishops love open positions with long diagonals; knights love closed positions with outposts.\n\nTwo bishops together, the "bishop pair", cover squares of both colours and are a real advantage, more so as the position opens and the endgame comes. Giving up a bishop for a knight hands that advantage to the opponent, so do it only for a reason: to damage their pawns, to win time, or to remove a dangerous knight.',
+          spot: 'Before Bxf6 or Bxc6, count the bishops: do you have both, and do they? After the trade, the side with the two bishops is often a little better.',
+          theirs: 'If they have the two bishops, a knight-for-bishop trade takes it away; keep the position closed until you can.',
+          yours: 'With the bishop pair, open the position (pawn breaks), and don\'t trade a bishop for a knight without a concrete reason.',
+          heads: ['Their bishops', 'Your bishops'],
+          drills: [{ id: 'trade-pair', kind: 'good', ask: 'Good trade or not?', label: 'The bishop pair' }],
+        },
+        {
+          id: 'trade-pawns',
+          title: 'What the recapture does to the pawns',
+          short: 'Look at how they take back: a trade that leaves their pawns doubled or isolated is often worth it; one that wrecks yours is not.',
+          what: 'Trades happen on squares, and someone takes back. When a pawn takes back, the pawn structure changes for good: a pawn that takes moves to another file and can become doubled, or leave a neighbour isolated.\n\nSo before you trade, look one move further: how will they take back? Bxf6 gxf6 doubles their f-pawns and opens their king; Bxc6 bxc6 gives them doubled, weak c-pawns. And the other way round: don\'t trade if their recapture leaves you with the weak pawns.',
+          spot: 'Imagine the trade and the recapture, then look at the pawns: is any pawn now doubled (two on one file) or isolated (no pawn of its own on the files next to it)?',
+          theirs: 'If their recapture leaves their pawns weak, the trade gives you a target for the rest of the game: attack those pawns with your rooks and pieces.',
+          yours: 'Avoid trades where you must take back with a pawn that ruins your structure, unless the open file you get is worth it.',
+          heads: ['Their pawns', 'Your pawns'],
+          drills: [{ id: 'trade-structure', kind: 'good', ask: 'Good trade or not?', label: 'The pawns after' }],
+          ideas: ['half-open-file'],
+        },
+        {
+          id: 'trade-attack',
+          title: 'Attackers, defenders and space',
+          short: 'Under attack? Trade the attackers. Attacking? Trade their defenders. Cramped? Trades give you air.',
+          what: 'Trades also change who is attacking. When your king is under fire, every attacking piece you trade off makes the attack weaker: trade the queen and the attack is often over. When you are the attacker, do the opposite: keep your attackers and trade off their defenders (the knight on f6 that guards h7 is the classic).\n\nSpace works the same way. The side with less room has pieces that get in each other\'s way, so it wants trades. The side with more space wants to keep pieces on, so the opponent stays cramped.',
+          spot: 'Ask: which of their pieces is attacking my king, and which of their pieces defends their king? Which side has more room behind its pawns?',
+          theirs: 'If they are attacking you, offer trades of their attacking pieces, above all the queen. If they have a key defender, look for a way to trade it off.',
+          yours: 'When you attack, avoid trading your attackers. When you are cramped, look for trades to free your position.',
+          heads: ['When they attack', 'When you attack'],
+          drills: [],
+          ideas: ['space', 'trades'],
+        },
+      ],
+    },
+  ],
+};
+
+export const MODULES: Module[] = [weaknesses, placement, worstPiece, pawns, trades];
 
 export const topicsOf = (m: Module) => m.groups.flatMap((g) => g.topics);
 export const moduleById = (id: string) => MODULES.find((m) => m.id === id);

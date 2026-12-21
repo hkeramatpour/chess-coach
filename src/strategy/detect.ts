@@ -32,7 +32,12 @@ export type DrillId =
   | 'passed'
   | 'chain-base'
   | 'majority'
-  | 'break';
+  | 'break'
+  // good and bad trades (found by trades.ts, from public/trades.json)
+  | 'trade-material'
+  | 'trade-activity'
+  | 'trade-pair'
+  | 'trade-structure';
 
 export interface Finding {
   drill: DrillId;
@@ -710,6 +715,10 @@ const DETECTORS: Record<DrillId, (pos: Pos) => Finding[]> = {
   'chain-base': chainBase,
   majority,
   break: () => [], // found by pawns.ts with the position's engine lines
+  'trade-material': () => [],
+  'trade-activity': () => [],
+  'trade-pair': () => [],
+  'trade-structure': () => [],
 };
 
 /** Everything one drill finds in a position. */

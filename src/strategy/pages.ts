@@ -13,6 +13,7 @@ import { loadPool } from '../pool.ts';
 import { store } from '../store.ts';
 import { bindIdeas, closeIdea, esc, ideaChips, paras } from '../openings/ui.ts';
 import { detect, type Finding } from './detect.ts';
+import { engineVerdict, loadTrades, tradeQuestion, type TradeQuestion } from './trades.ts';
 import { breakQuestion, asBreak, type BreakQuestion } from './pawns.ts';
 import { PIECE_NAME, bestEffect, engineText, planText, worstQuestion, type WorstQuestion } from './activity.ts';
 import { MODULES, moduleById, topicsOf, type Drill, type Module, type Topic } from './topics.ts';
@@ -44,6 +45,7 @@ export function routeStrategy(c: StrategyContext, parts: string[]) {
   const topic = topicsOf(m).find((t) => t.id === id);
   if (section === 'learn' && topic) return renderLearn(m, topic);
   if (section === 'practice' && m.id === 'worst-piece') return renderWorstPractice(m);
+  if (section === 'practice' && m.id === 'trades') return renderTradePractice(m, topic && topic.drills.length ? topic : null);
   if (section === 'practice' && topic?.drills.some((d) => d.mode === 'play')) return renderBreakPractice(m, topic);
   if (section === 'practice') return renderPractice(m, topic && topic.drills.length ? topic : null);
   return renderModule(m);
@@ -68,7 +70,9 @@ function topicStatus(t: Topic): string {
     const s = topicStats(t.drills.map((d) => d.id));
     if (s.seen) {
       parts.push(`${s.seen} position${s.seen > 1 ? 's' : ''}`);
-      if (s.rate !== null) parts.push(`<b class="${s.rate >= 0.8 ? 'st-good' : s.rate >= 0.5 ? 'st-ok' : 'st-low'}">${Math.round(100 * s.rate)}%</b> spotted lately`);
+      // Tapping drills are "spotted"; the ones you answer by playing or choosing are "right".
+      const word = t.drills.every((d) => !d.mode && !['worst', 'improve'].includes(d.id) && !d.id.startsWith('trade-')) ? 'spotted' : 'right';
+      if (s.rate !== null) parts.push(`<b class="${s.rate >= 0.8 ? 'st-good' : s.rate >= 0.5 ? 'st-ok' : 'st-low'}">${Math.round(100 * s.rate)}%</b> ${word} lately`);
     } else parts.push('<span class="muted">not practised yet</span>');
   } else parts.push('<span class="muted">reading only, for now</span>');
   return parts.join(' · ');
@@ -84,7 +88,6 @@ function meter(t: Topic): string {
 // ---------------------------------------------------------------- the hub
 
 const COMING = [
-  { name: 'Good and bad trades', text: 'Which pieces to trade and which to keep: trade your bad pieces, their good ones, and trade when you are ahead.' },
   { name: 'What does my opponent want?', text: 'Prophylaxis: find the opponent\'s plan or threat before it comes, and stop it with one quiet move.' },
 ];
 
@@ -200,6 +203,21 @@ interface Item {
 
 /** What a drill finds in a position. The worst-piece drills need the position's engine lines. */
 function findingsFor(pos: DrillPosition, drill: Drill): Finding[] {
+  if (drill.id.startsWith('trade-')) {
+    const q = tradeQuestion(pos);
+    if (!q || q.topic !== drill.id) return [];
+    return [
+      {
+        drill: drill.id,
+        side: turnOf(pos.fen),
+        squares: [q.move.from as Square],
+        text: `${q.move.san} trades your ${q.give} for their ${q.take}: ${q.good ? 'a good trade' : 'a bad trade'}. ${q.reasons
+          .map((r) => r.text)
+          .join(' ')} ${engineVerdict(q)}`,
+        arrows: [{ orig: q.move.from as Square, dest: q.move.to as Square }],
+      },
+    ];
+  }
   if (drill.id === 'break') {
     const q = breakQuestion(pos);
     if (!q) return [];
@@ -322,7 +340,7 @@ function renderLearn(m: Module, t: Topic) {
   const board = new Board(document.getElementById('st-board')!);
   let drill = t.drills[0];
   const token = pageToken;
-  loadPool().then((pool) => {
+  Promise.all([loadPool(), m.id === 'trades' ? loadTrades() : null]).then(([pool]) => {
     if (token !== pageToken) return;
     const next = () => {
       const [item] = pickPositions(pool, [drill], 1, 2);
@@ -972,6 +990,154 @@ function runBreakRound(m: Module, t: Topic, board: Board, items: BreakItem[], to
   show();
 }
 
+// ---------------------------------------------------------------- Practice: Trade or not?
+
+interface TradeItem {
+  pos: DrillPosition;
+  q: TradeQuestion;
+}
+
+/** Trade positions, about half good trades and half bad ones; only one idea's when a topic is given. */
+function pickTrades(pool: DrillPosition[], n: number, topic: string | null): TradeItem[] {
+  const recent = new Set(strategyProgress().seen);
+  const items: TradeItem[] = [];
+  const count = { good: 0, bad: 0 };
+  const take = (skipRecent: boolean) => {
+    for (const pos of shuffle(pool)) {
+      if (items.length >= n) break;
+      if ((skipRecent && recent.has(pos.id)) || items.some((i) => i.pos.id === pos.id)) continue;
+      const q = tradeQuestion(pos);
+      if (!q || (topic && q.topic !== topic)) continue;
+      const k = q.good ? 'good' : 'bad';
+      if (count[k] >= Math.ceil(n * 0.6)) continue; // a mix, so "always trade" or "never trade" doesn't work
+      count[k]++;
+      items.push({ pos, q });
+    }
+  };
+  take(true);
+  if (items.length < n) take(false);
+  return shuffle(items);
+}
+
+function renderTradePractice(m: Module, t: Topic | null) {
+  logEvent('strategy_page', { module: m.id, page: 'practice', topic: t?.id ?? 'all' });
+  frame(
+    m,
+    t ? t.id : 'practice',
+    `<div class="op-tabs"><span class="st-practice-title"><b>Trade or not?</b> · ${esc(t ? t.title : 'all the ideas')}</span>${
+      t ? `<a href="#/s/${m.id}/learn/${t.id}">Learn this first</a>` : ''
+    }</div>
+    <div class="study st-board">
+      <div class="board-wrap"><div id="st-board" class="board"></div></div>
+      <div class="study-side">
+        <div class="st-count small muted" id="st-count"></div>
+        <p class="st-ask" id="st-ask">Loading positions…</p>
+        <p class="small muted" id="st-pos"></p>
+        <div class="st-actions" id="st-choose" hidden>
+          <button class="button primary" id="st-yes">Good trade: take</button>
+          <button class="button" id="st-no">Bad trade: don't</button>
+        </div>
+        <ul class="st-findings" id="st-list"></ul>
+        <div class="st-actions">
+          <button class="button primary" id="st-next" hidden>Next position</button>
+        </div>
+      </div>
+    </div>`,
+  );
+  const board = new Board(document.getElementById('st-board')!);
+  board.api.set({ draggable: { enabled: false } });
+  const token = pageToken;
+  Promise.all([loadPool(), loadTrades()]).then(([pool]) => {
+    if (token !== pageToken) return;
+    const items = pickTrades(pool, ROUND, t ? t.drills[0].id : null);
+    if (!items.length) {
+      document.getElementById('st-ask')!.textContent = 'No positions found right now: try again later.';
+      return;
+    }
+    runTradeRound(m, t, board, items, token);
+  });
+}
+
+function runTradeRound(m: Module, t: Topic | null, board: Board, items: TradeItem[], token: number) {
+  let i = 0;
+  let right = 0;
+  let answered = false;
+  const $ = (id: string) => document.getElementById(id)!;
+  const choose = $('st-choose');
+  const nextBtn = $('st-next') as HTMLButtonElement;
+
+  const show = () => {
+    const { pos, q } = items[i];
+    answered = false;
+    showPosition(board, pos);
+    board.shapes([{ orig: q.move.from as Square, dest: q.move.to as Square, brush: 'blue' }]);
+    $('st-count').textContent = `Position ${i + 1} of ${items.length}`;
+    $('st-ask').innerHTML = `<b>${esc(q.move.san)}</b> (blue arrow) trades your ${esc(q.give)} for their ${esc(q.take)}; they take back with ${esc(q.recaptureSan)}. Is it a good trade for you?`;
+    $('st-pos').innerHTML = positionLabel(pos);
+    $('st-list').innerHTML = '';
+    choose.hidden = false;
+    nextBtn.hidden = true;
+  };
+
+  const answer = (trade: boolean) => {
+    if (answered || token !== pageToken) return;
+    answered = true;
+    const { pos, q } = items[i];
+    const ok = trade === q.good;
+    if (ok) right++;
+    recordAnswer(q.topic, pos.id, ok);
+    logEvent('strategy_answer', { drill: q.topic, pos: pos.id, trade, good: q.good });
+    const head = ok
+      ? `✓ Right: ${q.good ? 'a good trade' : 'a bad trade'}.`
+      : `Not this time: it is ${q.good ? 'a good trade' : 'a bad trade'}.`;
+    const reasonLi = (r: TradeQuestion['reasons'][number]) =>
+      `<li class="st-f ${r.sign > 0 ? 'found' : 'wrong'}"><b>${r.sign > 0 ? 'For trading' : 'Against trading'}:</b> ${esc(r.text)}</li>`;
+    $('st-list').innerHTML = `<li class="st-verdict ${ok ? 'ok' : ''}">${esc(head)}</li>
+      ${q.reasons.map(reasonLi).join('')}
+      <li class="st-f ${q.good ? 'found' : 'missed'}">${esc(engineVerdict(q))}</li>`;
+    const best = q.rec.bestPv[0];
+    board.shapes([
+      { orig: q.move.from as Square, dest: q.move.to as Square, brush: q.good ? 'green' : 'red' },
+      ...(!q.good && best ? [{ orig: best.slice(0, 2) as Square, dest: best.slice(2, 4) as Square, brush: 'green' as const }] : []),
+    ]);
+    choose.hidden = true;
+    nextBtn.hidden = false;
+    nextBtn.textContent = i + 1 < items.length ? 'Next position' : 'See your round';
+    nextBtn.focus();
+  };
+
+  const finish = () => {
+    $('st-content').innerHTML = `<section class="card st-done">
+        <h2>Round done: ${right} of ${items.length} right</h2>
+        <p>${
+          right >= items.length * 0.8
+            ? 'Very good: you weigh trades like a strong player. Ask the same questions in your games before you take.'
+            : right >= items.length * 0.5
+              ? 'Good progress. Read the reasons on the ones you missed: they repeat from game to game.'
+              : 'Trades are tricky. Before answering, ask the questions of each idea: material, which piece is better, the bishops, the pawns after.'
+        }</p>
+        <div class="st-actions">
+          <a class="button primary" href="#/s/${m.id}/practice${t ? '/' + t.id : ''}" id="st-again">Another round</a>
+          ${t ? `<a class="button" href="#/s/${m.id}/learn/${t.id}">Back to the idea</a>` : ''}
+          <a class="button" href="#/s/${m.id}">All ideas</a>
+        </div>
+      </section>`;
+    document.getElementById('st-again')!.addEventListener('click', (e) => {
+      e.preventDefault();
+      routeStrategy(ctx, ['s', m.id, 'practice', ...(t ? [t.id] : [])]);
+    });
+  };
+
+  $('st-yes').addEventListener('click', () => answer(true));
+  $('st-no').addEventListener('click', () => answer(false));
+  nextBtn.addEventListener('click', () => {
+    i++;
+    if (i < items.length) show();
+    else finish();
+  });
+  show();
+}
+
 /** The Strategy card on the Home page: the next idea to read, or a practice round. */
 export function strategyHomeCard(): string {
   const p = strategyProgress();
@@ -981,11 +1147,12 @@ export function strategyHomeCard(): string {
   const practised = Object.values(p.drills).reduce((n, s) => n + s.seen, 0);
   return `<section class="card today-card strategy">
       <div class="tc-head"><span class="tc-icon">🧭</span><h2>Strategy</h2></div>
-      <p>Weaknesses on both sides, the best squares for your pieces, pawn structures and breaks, and what to do when nothing is happening. ${read} of ${total} ideas read${practised ? `, ${practised} positions practised` : ''}.</p>
+      <p>Weaknesses on both sides, the best squares for your pieces, pawn structures and breaks, good and bad trades, and what to do when nothing is happening. ${read} of ${total} ideas read${practised ? `, ${practised} positions practised` : ''}.</p>
       ${next ? `<a class="button primary" href="#/s/${next.m.id}/learn/${next.t.id}">Next idea: ${esc(next.t.title)}</a>` : ''}
       <a class="button" href="#/s/weaknesses/practice">Spot the weaknesses</a>
       <a class="button" href="#/s/placement/practice">Spot good and bad pieces</a>
       <a class="button" href="#/s/worst-piece/practice">Improve your worst piece</a>
       <a class="button" href="#/s/pawns/practice/breaks">Find the break</a>
+      <a class="button" href="#/s/trades/practice">Trade or not?</a>
     </section>`;
 }
