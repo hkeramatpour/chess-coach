@@ -99,7 +99,7 @@ export function mountStudy(el: HTMLElement, o: StudyOptions) {
     source: o.source,
     steps,
     ply: Math.max(0, Math.min(o.ply, steps.length)),
-    board: new Board(document.getElementById('board')!),
+    board: new Board(document.getElementById('board')!, { experiment: false }),
     guess: !!o.drill,
     guessing: false,
     feedback: '',

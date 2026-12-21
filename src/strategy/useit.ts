@@ -7,6 +7,7 @@
 // idea is really the right one there. Whether a move "uses it" is decided by the same rules
 // (detect.ts), and the engine checks that it doesn't lose anything.
 import { Chess, type Color, type Move, type Square } from 'chess.js';
+import { VALUE, exchangeOn } from '../chesslib.ts';
 import type { DrillPosition } from '../fastmove.ts';
 import { detect, type DrillId, type Finding } from './detect.ts';
 
@@ -121,6 +122,8 @@ export function usesIt(fen: string, move: Move, drill: DrillId, kind: UseKind, f
 }
 
 const asked = new Map<string, UseQuestion | null>();
+/** Below this (centipawns, for the side to move), the position is lost and makes no question. */
+const LOST_CP = -150;
 
 /**
  * A "Use it" question for one of these drills: a position where the engine's own move uses a
@@ -139,6 +142,8 @@ export function useQuestion(pos: DrillPosition, drills: DrillId[], turn = 0, kin
 function makeQuestion(pos: DrillPosition, drills: DrillId[], turn: number, kinds?: UseKind[]): UseQuestion | null {
   const top = pos.lines[0];
   if (!top || top.score.mate !== undefined) return null; // a mate is a tactic, not this idea
+  // Already lost: using a weakness is not the lesson there, and no move feels right.
+  if ((top.score.cp ?? 0) < LOST_CP) return null;
   const chess = new Chess(pos.fen);
   if (chess.inCheck()) return null;
   const me = chess.turn();
@@ -146,8 +151,12 @@ function makeQuestion(pos: DrillPosition, drills: DrillId[], turn: number, kinds
   for (const line of pos.lines.slice(0, 2)) {
     if (line !== top && (line.score.mate !== undefined || top.score.mate !== undefined || top.score.cp - line.score.cp > 40)) continue;
     try {
-      moves.push(chess.move({ from: line.uci.slice(0, 2), to: line.uci.slice(2, 4), promotion: line.uci[4] }));
+      const m = chess.move({ from: line.uci.slice(0, 2), to: line.uci.slice(2, 4), promotion: line.uci[4] });
+      // A move that leaves the piece (or pawn) to be taken for nothing is a sacrifice: a
+      // different idea, and a confusing answer ("attack the queen" with a pawn that just drops).
+      const gives = exchangeOn(chess, m.to as Square).gain;
       chess.undo();
+      if (gives === 0 || (m.captured && gives <= VALUE[m.captured])) moves.push(m);
     } catch {
       /* skip */
     }

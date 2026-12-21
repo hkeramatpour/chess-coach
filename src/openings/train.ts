@@ -102,11 +102,17 @@ interface ExploreNode {
 }
 
 export interface ExploreOptions extends EngineCtx {
-  op: Opening;
+  /** The opening it belongs to (its Explore page). Without one: a free experiment on any position. */
+  op?: Opening;
+  /** Board orientation without an opening (default: the side to move). */
+  side?: 'white' | 'black';
   fen: string;
   /** Play this move at once (it came from a guess): judge it and offer the punishment. */
   san?: string;
 }
+
+const orientationOf = (o: ExploreOptions): 'white' | 'black' =>
+  o.op?.side ?? o.side ?? (new Chess(o.fen).turn() === 'w' ? 'white' : 'black');
 
 let ex: {
   o: ExploreOptions;
@@ -150,7 +156,7 @@ export function mountExplore(el: HTMLElement, o: ExploreOptions) {
         <div id="xnote"></div>
       </div>
     </div>`;
-  ex = { o, board: new Board(document.getElementById('xboard')!), nodes: [{ fen: o.fen }], at: 0, replay: null };
+  ex = { o, board: new Board(document.getElementById('xboard')!, { experiment: false }), nodes: [{ fen: o.fen }], at: 0, replay: null };
   const nav = (f: () => void) => () => {
     if (!ex) return;
     f();
@@ -166,7 +172,7 @@ export function mountExplore(el: HTMLElement, o: ExploreOptions) {
     if (ex) drawExplore();
   });
   document.getElementById('xlast')!.addEventListener('click', nav(() => (ex!.replay ? (ex!.replay.i = ex!.replay.moves.length) : (ex!.at = ex!.nodes.length - 1))));
-  logEvent('explore_open', { opening: o.op.id, fen: o.fen, san: o.san ?? null });
+  logEvent('explore_open', { opening: o.op?.id ?? null, fen: o.fen, san: o.san ?? null });
   const mine = ex;
   setSpot(() => {
     if (ex !== mine || !ex) return null;
@@ -176,8 +182,8 @@ export function mountExplore(el: HTMLElement, o: ExploreOptions) {
     return {
       fen: node.fen,
       label,
-      route: `#/o/${o.op.id}/train/explore?fen=${encodeURIComponent(node.fen)}`,
-      orientation: o.op.side,
+      route: o.op ? `#/o/${o.op.id}/train/explore?fen=${encodeURIComponent(node.fen)}` : location.hash,
+      orientation: orientationOf(o),
       arrows: ex.board.drawn(),
       lastMove: m ? m.from + m.to : undefined,
     };
@@ -226,7 +232,7 @@ async function playExplore(m: Move) {
       ${loss >= 5 && reply ? `<button class="primary" id="punish">Show the punishment</button>` : ''}
     </div>`;
   if (!isBest) node.best = best.lines[0].pv[0];
-  logEvent('explore_move', { opening: x.o.op.id, san: m.san, loss: Math.round(loss), best: bestSan });
+  logEvent('explore_move', { opening: x.o.op?.id ?? null, san: m.san, loss: Math.round(loss), best: bestSan });
   if (x.nodes[x.at] === node) drawExplore();
 }
 
@@ -266,7 +272,7 @@ function drawExplore() {
   }
   const lastMove = node.move ? ([node.move.from, node.move.to] as [Square, Square]) : undefined;
   const evaluated = showEval(document.getElementById('evalchip'), node.fen, x.o.engine, x.o.engineReady);
-  x.board.show(node.fen, { lastMove, orientation: x.o.op.side, interactive: !new Chess(node.fen).isGameOver(), onMove: (m) => void playExplore(m) });
+  x.board.show(node.fen, { lastMove, orientation: orientationOf(x.o), interactive: !new Chess(node.fen).isGameOver(), onMove: (m) => void playExplore(m) });
   text('xcount', `${x.at} / ${x.nodes.length - 1}`);
   setDisabled(x.at === 0, x.at === x.nodes.length - 1);
   drawMoves();
@@ -327,7 +333,7 @@ async function showPunishment() {
     moves.push(m);
   }
   x.replay = { fen: node.fen, moves, i: 0 };
-  logEvent('explore_punish', { opening: x.o.op.id, san: node.move?.san, line: moves.map((m) => m.san).join(' ') });
+  logEvent('explore_punish', { opening: x.o.op?.id ?? null, san: node.move?.san, line: moves.map((m) => m.san).join(' ') });
   drawExplore();
 }
 
@@ -410,7 +416,7 @@ export function mountQuiz(el: HTMLElement, o: QuizOptions) {
         <div id="qnote"></div>
       </div>
     </div>`;
-  quiz = { o, board: new Board(document.getElementById('qboard')!), queue: order(o.op), i: 0, answered: false };
+  quiz = { o, board: new Board(document.getElementById('qboard')!, { experiment: false }), queue: order(o.op), i: 0, answered: false };
   const mine = quiz;
   setSpot(() => {
     if (quiz !== mine || !quiz) return null;

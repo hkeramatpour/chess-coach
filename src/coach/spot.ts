@@ -21,6 +21,11 @@ export function setSpot(p: (() => Spot | null) | null) {
   provider = p;
 }
 
+/** The page's provider, to put back after a layer over the page (the experiment) closes. */
+export function spotProvider(): (() => Spot | null) | null {
+  return provider;
+}
+
 export function currentSpot(): Spot | null {
   try {
     return provider?.() ?? null;
