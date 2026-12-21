@@ -37,7 +37,10 @@ export type DrillId =
   | 'trade-material'
   | 'trade-activity'
   | 'trade-pair'
-  | 'trade-structure';
+  | 'trade-structure'
+  // what does my opponent want? (found by threats.ts, from public/threats.json)
+  | 'opp-threat'
+  | 'opp-stop';
 
 export interface Finding {
   drill: DrillId;
@@ -48,7 +51,7 @@ export interface Finding {
   /** One plain sentence, written about "the knight on c3" (no "your" or "their"). */
   text: string;
   /** Arrows to draw with it: a route or a move. */
-  arrows?: { orig: Square; dest: Square }[];
+  arrows?: { orig: Square; dest: Square; brush?: 'green' | 'red' | 'blue' | 'yellow' }[];
 }
 
 const FILES = 'abcdefgh';
@@ -719,6 +722,8 @@ const DETECTORS: Record<DrillId, (pos: Pos) => Finding[]> = {
   'trade-activity': () => [],
   'trade-pair': () => [],
   'trade-structure': () => [],
+  'opp-threat': () => [],
+  'opp-stop': () => [],
 };
 
 /** Everything one drill finds in a position. */

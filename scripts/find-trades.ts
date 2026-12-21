@@ -17,7 +17,7 @@ import type { DrillPosition } from '../src/fastmove.ts';
 import { nodeTransport } from './node-engine.ts';
 
 const DEPTH = Number(process.argv[2] ?? 13);
-const LIMIT = Number(process.argv[3] || Infinity);
+const LIMIT = Number(process.argv[3]) || Infinity; // 0 or missing: no limit
 const MIN_CP = Number(process.argv[4] ?? 0);
 const MAX_CP = Number(process.argv[5] ?? 400);
 
