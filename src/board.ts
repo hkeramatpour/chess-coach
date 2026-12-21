@@ -8,12 +8,20 @@ import '@lichess-org/chessground/assets/chessground.base.css';
 import '@lichess-org/chessground/assets/chessground.brown.css';
 import '@lichess-org/chessground/assets/chessground.cburnett.css';
 
+export interface BoardOptions {
+  /** Show the "Experiment" button under the board (default true; the openings have their own Explore). */
+  experiment?: boolean;
+}
+
 export class Board {
   readonly api: Api;
   private onMove: ((m: Move) => void) | null = null;
   private chess = new Chess();
+  /** The position last shown (not the move you then played on it): where an experiment starts. */
+  private shownFen = new Chess().fen();
+  private xpBtn: HTMLButtonElement | null = null;
 
-  constructor(el: HTMLElement) {
+  constructor(el: HTMLElement, opts: BoardOptions = {}) {
     this.api = Chessground(el, {
       coordinates: true,
       animation: { enabled: true, duration: 180 },
@@ -29,6 +37,27 @@ export class Board {
     const refresh = () => this.api.state.dom.bounds.clear();
     el.addEventListener('touchstart', refresh, { capture: true, passive: true });
     el.addEventListener('mousedown', refresh, { capture: true });
+    if (opts.experiment !== false) {
+      // Play any move from here, for either side, with the engine judging: in a layer over the
+      // page, so a round in progress is still there when you close it.
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip xp-btn';
+      b.textContent = '🔬 Experiment';
+      b.title = 'Try any moves from this position, for either side, and let the engine judge them';
+      b.hidden = true;
+      b.addEventListener('click', () => {
+        const orientation = this.api.state.orientation;
+        void import('./experiment.ts').then((m) => m.openExperiment(this.shownFen, orientation));
+      });
+      el.insertAdjacentElement('afterend', b);
+      this.xpBtn = b;
+    }
+  }
+
+  /** The Experiment button waits while the board waits for your answer: it would show the engine's moves. */
+  private canExperiment(on: boolean) {
+    if (this.xpBtn) this.xpBtn.hidden = !on;
   }
 
   /** Show a position and (optionally) let the side to move play one move. */
@@ -37,6 +66,8 @@ export class Board {
     opts: { lastMove?: [Square, Square]; interactive: boolean; onMove?: (m: Move) => void; orientation?: 'white' | 'black' },
   ) {
     this.chess = new Chess(fen);
+    this.shownFen = fen;
+    this.canExperiment(!opts.interactive);
     this.onMove = opts.onMove ?? null;
     const color = this.chess.turn() === 'w' ? 'white' : 'black';
     // A new position is unrelated to the previous one: no sliding pieces, no leftover selection.
@@ -67,6 +98,8 @@ export class Board {
   /** Display a position without changing orientation (used while playing through a line). */
   showStatic(fen: string, lastMove?: [Square, Square]) {
     const c = new Chess(fen);
+    this.shownFen = fen;
+    this.canExperiment(true);
     this.api.set({
       fen,
       turnColor: c.turn() === 'w' ? 'white' : 'black',
@@ -79,6 +112,7 @@ export class Board {
 
   freeze() {
     this.api.set({ movable: { color: undefined, dests: new Map() } });
+    this.canExperiment(true);
   }
 
   shapes(shapes: Shape[]) {

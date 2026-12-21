@@ -833,6 +833,13 @@ function runWorstRound(m: Module, board: Board, items: WorstItem[], token: numbe
     } better: a better square, a pawn move that frees it, or a trade.`;
     retryBtn.hidden = ideaBtn.hidden = true;
     nextBtn.hidden = true;
+    // Stuck before the first move: the answer, or the next position, are always there.
+    if (!tries) {
+      ideaBtn.hidden = nextBtn.hidden = false;
+      ideaBtn.textContent = 'Show me the idea';
+      nextBtn.textContent = 'Skip';
+      nextBtn.classList.remove('primary');
+    }
   };
 
   const onMove = async (move: Move) => {
@@ -889,12 +896,22 @@ function runWorstRound(m: Module, board: Board, items: WorstItem[], token: numbe
     stage = 'done';
     retryBtn.hidden = solved;
     ideaBtn.hidden = solved;
+    ideaBtn.textContent = 'Show the idea';
     nextBtn.hidden = false;
+    nextBtn.classList.add('primary');
     nextBtn.textContent = i + 1 < items.length ? 'Next position' : 'See your round';
   };
 
   const showIdea = () => {
     const { pos, q } = items[i];
+    if (!tries) {
+      // Shown before trying: counts as not found, and a move played after it doesn't count.
+      tries = 1;
+      recordAnswer('improve', pos.id, false);
+      logEvent('strategy_answer', { drill: 'improve', pos: pos.id, shown: true, solved: false });
+    }
+    nextBtn.classList.add('primary');
+    nextBtn.textContent = i + 1 < items.length ? 'Next position' : 'See your round';
     board.show(pos.fen, { interactive: false, orientation: orientation(pos.fen), lastMove: pos.last ? [pos.last.from, pos.last.to] : undefined });
     const route = q.w.route ?? [];
     board.shapes([
@@ -1042,6 +1059,13 @@ function runBreakRound(m: Module, t: Topic, board: Board, items: BreakItem[], to
       lastMove: pos.last ? [pos.last.from, pos.last.to] : undefined,
     });
     retryBtn.hidden = ideaBtn.hidden = nextBtn.hidden = true;
+    // Stuck before the first move: the answer, or the next position, are always there.
+    if (!tries) {
+      ideaBtn.hidden = nextBtn.hidden = false;
+      ideaBtn.textContent = 'Show me the answer';
+      nextBtn.textContent = 'Skip';
+      nextBtn.classList.remove('primary');
+    }
   };
 
   const show = () => {
@@ -1100,12 +1124,23 @@ function runBreakRound(m: Module, t: Topic, board: Board, items: BreakItem[], to
       ...(safe ? [] : verdict.shapes.filter((x) => x.brush === 'red')),
     ]);
     retryBtn.hidden = ideaBtn.hidden = solved;
+    ideaBtn.textContent = "Show the engine's move";
     nextBtn.hidden = false;
+    nextBtn.classList.add('primary');
     nextBtn.textContent = i + 1 < items.length ? 'Next position' : 'See your round';
   };
 
   const showIdea = () => {
     const { pos, q } = items[i];
+    if (busy) return;
+    if (!tries) {
+      // Shown before trying: counts as not found, and a move played after it doesn't count.
+      tries = 1;
+      recordAnswer('break', pos.id, false);
+      logEvent('strategy_answer', { drill: 'break', pos: pos.id, shown: true, solved: false });
+    }
+    nextBtn.classList.add('primary');
+    nextBtn.textContent = i + 1 < items.length ? 'Next position' : 'See your round';
     board.show(pos.fen, { interactive: false, orientation: orientation(pos.fen), lastMove: pos.last ? [pos.last.from, pos.last.to] : undefined });
     board.shapes([
       { orig: q.engine.from, dest: q.engine.to, brush: 'green' },
@@ -1406,6 +1441,13 @@ function runThreatRound(m: Module, board: Board, items: ThreatItem[], token: num
     board.shapes([{ orig: q.threat.from as Square, dest: q.threat.to as Square, brush: 'red' }]);
     $('st-ask').innerHTML = `<b>Step 2.</b> Now it is your move: stop ${q.kind === 'mate' ? 'the mate' : `${esc(q.threat.san)}`} (red arrow).`;
     skipBtn.hidden = retryBtn.hidden = ideaBtn.hidden = nextBtn.hidden = true;
+    // Stuck before the first move: the answer, or the next position, are always there.
+    if (!tries) {
+      ideaBtn.hidden = nextBtn.hidden = false;
+      ideaBtn.textContent = 'Show me the answer';
+      nextBtn.textContent = 'Skip';
+      nextBtn.classList.remove('primary');
+    }
   };
 
   const onTheirMove = (move: Move) => {
@@ -1458,12 +1500,23 @@ function runThreatRound(m: Module, board: Board, items: ThreatItem[], token: num
       ...(ok ? [] : verdict.shapes.filter((x) => x.brush === 'red')),
     ]);
     retryBtn.hidden = ideaBtn.hidden = ok;
+    ideaBtn.textContent = "Show the engine's move";
     nextBtn.hidden = false;
+    nextBtn.classList.add('primary');
     nextBtn.textContent = i + 1 < items.length ? 'Next position' : 'See your round';
   };
 
   const showIdea = () => {
     const { pos, q } = items[i];
+    if (busy) return;
+    if (!tries) {
+      // Shown before trying: counts as not found, and a move played after it doesn't count.
+      tries = 1;
+      recordAnswer('opp-stop', pos.id, false);
+      logEvent('strategy_answer', { drill: 'opp-stop', pos: pos.id, shown: true, solved: false });
+    }
+    nextBtn.classList.add('primary');
+    nextBtn.textContent = i + 1 < items.length ? 'Next position' : 'See your round';
     const best = pos.lines[0];
     const bestLine = lineToSan(pos.fen, best.pv, 5);
     board.show(pos.fen, { interactive: false, orientation: mine(pos.fen), lastMove: last(pos) });
@@ -1585,6 +1638,7 @@ function renderMoveRound(m: Module, active: string, round: MoveRound, pick: (tok
         <div class="st-actions" id="st-choose" hidden></div>
         <ul class="st-findings" id="st-list"></ul>
         <div class="st-actions">
+          <button class="button" id="st-hint" hidden>Hint</button>
           <button class="button" id="st-retry" hidden>Try another move</button>
           <button class="button" id="st-idea" hidden>Show the engine's move</button>
           <button class="button primary" id="st-next" hidden>Next position</button>
@@ -1609,7 +1663,11 @@ function runMoveRound(m: Module, round: MoveRound, board: Board, items: MoveItem
   let tries = 0;
   let right = 0;
   let busy = false;
+  // A hint or the answer shown before the first move: the position doesn't count as right.
+  let hinted = false;
+  let revealed = false;
   const $ = (id: string) => document.getElementById(id)!;
+  const hintBtn = $('st-hint') as HTMLButtonElement;
   const retryBtn = $('st-retry') as HTMLButtonElement;
   const ideaBtn = $('st-idea') as HTMLButtonElement;
   const nextBtn = $('st-next') as HTMLButtonElement;
@@ -1625,8 +1683,15 @@ function runMoveRound(m: Module, round: MoveRound, board: Board, items: MoveItem
       orientation: orientation(pos.fen),
       lastMove: pos.last ? [pos.last.from, pos.last.to] : undefined,
     });
-    board.shapes(marks);
-    retryBtn.hidden = ideaBtn.hidden = nextBtn.hidden = true;
+    board.shapes([...marks, ...hintShapes()]);
+    // Stuck? A hint, the answer, or the next position are always there.
+    retryBtn.hidden = true;
+    hintBtn.hidden = !items[i].engine || !!choices || hinted || tries > 0 || revealed;
+    ideaBtn.hidden = !items[i].engine || !!choices;
+    ideaBtn.textContent = tries || revealed ? "Show the engine's move" : 'Show me the answer';
+    nextBtn.hidden = false;
+    nextBtn.classList.toggle('primary', tries > 0 || revealed);
+    nextBtn.textContent = tries || revealed ? (i + 1 < items.length ? 'Next position' : 'See your round') : 'Skip';
     choose.hidden = !choices;
     choose.innerHTML = (choices ?? []).map((c, k) => `<button class="button${k ? '' : ' primary'}" data-choice="${k}">${esc(c)}</button>`).join('');
   };
@@ -1647,6 +1712,7 @@ function runMoveRound(m: Module, round: MoveRound, board: Board, items: MoveItem
     board.shapes([...item.marks, ...(r.shapes ?? [])]);
     choose.hidden = true;
     nextBtn.hidden = false;
+    nextBtn.classList.add('primary');
     nextBtn.textContent = i + 1 < items.length ? 'Next position' : 'See your round';
   };
   choose.addEventListener('click', (e) => {
@@ -1654,9 +1720,17 @@ function runMoveRound(m: Module, round: MoveRound, board: Board, items: MoveItem
     if (b) onChoice(Number(b.dataset.choice));
   });
 
+  /** The hint: a circle on the piece the engine's move starts from. */
+  const hintShapes = (): Shape[] => {
+    const e = items[i].engine;
+    return hinted && e ? [{ orig: e.from as Square, brush: 'blue' }] : [];
+  };
+
   const show = () => {
     const { pos, ask } = items[i];
     tries = 0;
+    hinted = false;
+    revealed = false;
     $('st-count').textContent = `Position ${i + 1} of ${items.length}`;
     $('st-ask').innerHTML = esc(ask);
     $('st-pos').innerHTML = positionLabel(pos);
@@ -1672,18 +1746,16 @@ function runMoveRound(m: Module, round: MoveRound, board: Board, items: MoveItem
       busy = false; // answered at once: nothing to wait for
       tries++;
       const r = item.judgeExact(move);
-      if (tries === 1) {
-        if (r.solved) right++;
-        recordAnswer(item.record, item.pos.id, r.solved);
-        logEvent('strategy_answer', { drill: item.record, pos: item.pos.id, move: move.san, solved: r.solved });
+      if (tries === 1 && !revealed) {
+        const counts = r.solved && !hinted;
+        if (counts) right++;
+        recordAnswer(item.record, item.pos.id, counts);
+        logEvent('strategy_answer', { drill: item.record, pos: item.pos.id, move: move.san, solved: r.solved, hinted });
       }
       board.freeze();
       $('st-list').innerHTML = shown(r);
       board.shapes([...item.marks, { orig: move.from as Square, dest: move.to as Square, brush: r.solved ? 'green' : 'blue' }, ...(r.shapes ?? [])]);
-      retryBtn.hidden = r.solved;
-      ideaBtn.hidden = r.solved || !item.engine;
-      nextBtn.hidden = false;
-      nextBtn.textContent = i + 1 < items.length ? 'Next position' : 'See your round';
+      afterAnswer(r.solved);
       return;
     }
     if (!item.judge) return;
@@ -1695,10 +1767,11 @@ function runMoveRound(m: Module, round: MoveRound, board: Board, items: MoveItem
     if (!live() || items[i] !== item) return;
     const verdict = gradeMove(item.pos, move, after);
     const { solved, head, lines } = item.judge(move, verdict, after);
-    if (tries === 1) {
-      if (solved) right++;
-      recordAnswer(item.record, item.pos.id, solved);
-      logEvent('strategy_answer', { drill: item.record, pos: item.pos.id, move: move.san, solved, loss: Math.round(verdict.loss) });
+    if (tries === 1 && !revealed) {
+      const counts = solved && !hinted;
+      if (counts) right++;
+      recordAnswer(item.record, item.pos.id, counts);
+      logEvent('strategy_answer', { drill: item.record, pos: item.pos.id, move: move.san, solved, hinted, loss: Math.round(verdict.loss) });
     }
     $('st-list').innerHTML = shown({ solved, head, lines });
     board.shapes([
@@ -1706,20 +1779,47 @@ function runMoveRound(m: Module, round: MoveRound, board: Board, items: MoveItem
       { orig: move.from as Square, dest: move.to as Square, brush: solved ? 'green' : 'blue' },
       ...(verdict.outcome !== 'miss' ? [] : verdict.shapes.filter((x) => x.brush === 'red')),
     ]);
+    afterAnswer(solved);
+  };
+
+  const afterAnswer = (solved: boolean) => {
+    hintBtn.hidden = true;
     retryBtn.hidden = solved;
-    ideaBtn.hidden = solved || !item.engine;
+    ideaBtn.hidden = solved || !items[i].engine;
+    ideaBtn.textContent = "Show the engine's move";
     nextBtn.hidden = false;
+    nextBtn.classList.add('primary');
     nextBtn.textContent = i + 1 < items.length ? 'Next position' : 'See your round';
+  };
+
+  const showHint = () => {
+    const { engine } = items[i];
+    if (!engine || busy) return;
+    hinted = true;
+    hintBtn.hidden = true;
+    board.shapes([...items[i].marks, ...hintShapes()]);
+    $('st-list').innerHTML = `<li class="st-f">Hint: the move starts with your ${esc(PIECE_NAME[engine.piece])} on ${engine.from} (blue circle). Where can it go that does the job and is safe?</li>`;
+    logEvent('strategy_hint', { drill: items[i].record, pos: items[i].pos.id });
   };
 
   const showIdea = () => {
     const { pos, marks, engine, engineText } = items[i];
-    if (!engine) return;
+    if (!engine || busy) return;
+    if (!tries && !revealed) {
+      // Shown before trying: counts as not found, so the idea comes back.
+      recordAnswer(items[i].record, pos.id, false);
+      logEvent('strategy_answer', { drill: items[i].record, pos: pos.id, shown: true, solved: false });
+    }
+    revealed = true;
+    hintBtn.hidden = true;
+    nextBtn.classList.add('primary');
+    nextBtn.textContent = i + 1 < items.length ? 'Next position' : 'See your round';
     board.show(pos.fen, { interactive: false, orientation: orientation(pos.fen), lastMove: pos.last ? [pos.last.from, pos.last.to] : undefined });
     board.shapes([...marks, { orig: engine.from as Square, dest: engine.to as Square, brush: 'green' }]);
     $('st-list').insertAdjacentHTML('beforeend', `<li class="st-f found">The engine's move (green arrow): ${esc(engineText ?? engine.san)}</li>`);
     ideaBtn.hidden = true;
     retryBtn.hidden = false;
+    retryBtn.textContent = tries ? 'Try another move' : 'Play it myself';
   };
 
   const finish = () => {
@@ -1741,8 +1841,8 @@ function runMoveRound(m: Module, round: MoveRound, board: Board, items: MoveItem
   retryBtn.addEventListener('click', () => {
     $('st-list').innerHTML = '';
     play();
-    nextBtn.hidden = false; // you can always move on
   });
+  hintBtn.addEventListener('click', showHint);
   ideaBtn.addEventListener('click', showIdea);
   nextBtn.addEventListener('click', () => {
     i++;

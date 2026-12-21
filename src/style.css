@@ -2729,3 +2729,51 @@ button.gmove.cur sup {
 .try-note.try-miss {
   border-left-color: var(--miss);
 }
+
+/* ---------------------------------------------------------------- Experiment (any board) */
+.xp-btn {
+  display: block;
+  margin: 0.45rem auto 0;
+}
+.xp-btn[hidden] {
+  display: none;
+}
+body.xp-open {
+  overflow: hidden;
+}
+.xp-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgb(20 24 22 / 0.55);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  overflow-y: auto;
+  padding: 1rem 0.5rem;
+}
+.xp-sheet {
+  container-type: inline-size;
+  width: min(1180px, 100%);
+  background: var(--bg);
+  border-radius: 14px;
+  padding: 0.8rem;
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.3);
+}
+.xp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-bottom: 0.6rem;
+  flex-wrap: wrap;
+}
+@media (max-width: 600px) {
+  .xp-layer {
+    padding: 0;
+  }
+  .xp-sheet {
+    border-radius: 0;
+    min-height: 100%;
+  }
+}
