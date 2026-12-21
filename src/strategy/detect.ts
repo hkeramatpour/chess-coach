@@ -57,7 +57,11 @@ export type DrillId =
   | 'eg-win'
   | 'eg-hold'
   // find the plan (plan.ts, from the other modules' rules)
-  | 'plan-pick';
+  | 'plan-pick'
+  // space (space.ts)
+  | 'space-count'
+  | 'space-gain'
+  | 'space-free';
 
 export interface Finding {
   drill: DrillId;
@@ -754,6 +758,9 @@ const DETECTORS: Record<DrillId, (pos: Pos) => Finding[]> = {
   'eg-win': () => [],
   'eg-hold': () => [],
   'plan-pick': () => [],
+  'space-count': () => [],
+  'space-gain': () => [],
+  'space-free': () => [],
 };
 
 /** Everything one drill finds in a position. */

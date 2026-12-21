@@ -903,7 +903,71 @@ const plan: Module = {
   ],
 };
 
-export const MODULES: Module[] = [weaknesses, placement, worstPiece, pawns, trades, opponent, convert, development, endgames, plan];
+const space: Module = {
+  id: 'space',
+  name: 'Space',
+  tagline: 'Who controls more of the board? Count the squares your pawns take in their half. More space: keep pieces on and squeeze. Cramped: trade pieces and break free.',
+  intro:
+    'Space is room to move. Pawns that have advanced take squares away from the opponent: their pieces have fewer good places to stand, and get in each other\'s way. Behind your own pawns, your pieces can move around freely and switch from one side to the other.\n\nA simple count tells you who has more: the squares in their half of the board that your pawns attack. The rules that follow are among the oldest in chess. With more space, keep the pieces on (they have room, theirs don\'t) and gain more if you can. When you are cramped, trade pieces (fewer pieces need less room) and look for a pawn break that frees your position.',
+  questions: ['Who has more space: how many squares in each half do the pawns control?', 'More space: can I gain more and keep the pieces? Cramped: which trade or which break frees me?'],
+  groups: [
+    {
+      title: 'Space',
+      topics: [
+        {
+          id: 'space-count',
+          title: 'Who has more space?',
+          short: 'Count the squares in their half of the board (ranks 5–8 for White) that your pawns attack. Compare with theirs.',
+          what: 'Space is hard to see as a whole, but easy to count. For each side, count the squares in the opponent\'s half that its pawns attack: for White, the squares on ranks 5 to 8; for Black, ranks 1 to 4. The side with clearly more (three or more) has more space.\n\nAdvanced centre pawns count the most: a white pawn on e5 takes d6 and f6 away from Black\'s pieces, often the best squares for a knight or a bishop.',
+          spot: 'Look at the pawns that have crossed the middle, or are about to: which squares in the other half do they attack? A pawn on the 5th rank (for White) controls two squares there; one on the 4th, none yet.',
+          theirs: 'When they have more space, don\'t try to win the space back with loose pawn moves: trade pieces and prepare a break.',
+          yours: 'When you have more space, keep it: don\'t let them break free cheaply, and keep enough pieces on the board.',
+          heads: ['Their space', 'Your space'],
+          drills: [{ id: 'space-count', kind: 'good', ask: 'Who has more space?', label: 'Who has more?' }],
+          ideas: ['space', 'center'],
+        },
+        {
+          id: 'space-gain',
+          title: 'Gain space with pawns',
+          short: 'A pawn that steps forward, safely, takes squares away from their pieces. In the centre, it can cramp them for the whole game.',
+          what: 'You gain space by pushing pawns, especially in the centre: each step into their half takes squares away from their pieces. A pawn on d5 or e5 can leave the opponent without a good square for a knight or a bishop.\n\nTwo conditions: the pawn must be safe on its new square, and it must be supported (a pawn that runs too far ahead becomes a target). Pawns can\'t move back: every pawn move leaves squares behind it that can become holes.',
+          spot: 'Which of your pawns can step forward safely, and which squares in their half would it attack from there? Does the step take a good square from one of their pieces?',
+          theirs: 'When their pawns advance, hit them from the side with your own pawns (a break), before they become a wall.',
+          yours: 'Push when it is safe and supported, and when it takes good squares from their pieces. Then bring your pieces behind the pawns.',
+          heads: ['Their pawns', 'Your pawns'],
+          drills: [{ id: 'space-gain', kind: 'good', ask: 'Gain space with a pawn move', label: 'Gain space' }],
+          ideas: ['space', 'center'],
+        },
+        {
+          id: 'space-more',
+          title: 'More space: keep the pieces and squeeze',
+          short: 'With more space your pieces have room and theirs don\'t. Every trade gives them air: avoid trades, improve your pieces, and break when you are ready.',
+          what: 'Space is an advantage that grows with the number of pieces on the board. With all the pieces on, the cramped side\'s pieces get in each other\'s way; after a few trades, they suddenly have enough room. So the side with more space usually avoids trades.\n\nThe plan is to use the room: bring pieces to the side where you want to attack, switch them quickly (they can, theirs can\'t), and open the position with a break when your pieces are ready.',
+          spot: 'Do you have more space? Then look at each trade on offer: does it free their position? Where can your pieces go that theirs can\'t follow quickly?',
+          theirs: 'When they are squeezing you, the same idea in reverse: trade pieces, especially their most active ones.',
+          yours: 'Keep the pieces on, improve them, and break on the side where you are stronger.',
+          heads: ['When they have it', 'When you have it'],
+          drills: [],
+          ideas: ['space', 'trades'],
+        },
+        {
+          id: 'space-free',
+          title: 'Cramped? Trade pieces and break',
+          short: 'Fewer pieces need less room: trade them. Then free yourself with a pawn break that attacks their advanced pawns.',
+          what: 'A cramped position is not lost, but it needs a cure. The two classic ones: trade pieces (each trade gives your remaining pieces more room) and a pawn break (a pawn move that attacks their advanced pawns, to open lines and win back squares).\n\nThe French Defence is the classic example: Black is cramped by a white pawn on e5, and plays the breaks c5 and f6 to attack it. Waiting passively usually ends badly: the side with more space has time to prepare an attack.',
+          spot: 'Count the space. If you are cramped, look for a trade of pieces (best: their most active piece or your worst one), and for a pawn move that attacks one of their advanced pawns.',
+          theirs: 'When they are cramped, stop their breaks before they come (put a piece or pawn on the square they need) and keep pieces on.',
+          yours: 'Trade a pair of pieces, prepare the break, and play it when your pieces are ready to use the opened lines.',
+          heads: ['When they are cramped', 'When you are cramped'],
+          drills: [{ id: 'space-free', kind: 'good', ask: 'Free yourself: trade pieces or break', label: 'Break free' }],
+          ideas: ['pawn-break', 'trades'],
+        },
+      ],
+    },
+  ],
+};
+
+export const MODULES: Module[] = [weaknesses, placement, worstPiece, pawns, trades, opponent, convert, development, endgames, plan, space];
 
 export const topicsOf = (m: Module) => m.groups.flatMap((g) => g.topics);
 export const moduleById = (id: string) => MODULES.find((m) => m.id === id);
