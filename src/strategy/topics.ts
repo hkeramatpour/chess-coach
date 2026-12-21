@@ -668,7 +668,100 @@ const convert: Module = {
   ],
 };
 
-export const MODULES: Module[] = [weaknesses, placement, worstPiece, pawns, trades, opponent, convert];
+const development: Module = {
+  id: 'development',
+  name: 'Development and the initiative',
+  tagline: 'Count who has more pieces in play, finish your development, gain time with threats, and open the position when you are ahead (keep it closed when you are behind).',
+  intro:
+    'In the opening, time is the main currency. Every move that brings a new piece into play is worth something; every move that doesn\'t has to pay for itself. The side with more pieces out (more "developed") is stronger in any fight that starts now.\n\nThat gives the opening its logic. If you are ahead in development, open the position: a pawn break, a capture in the centre, before your opponent catches up. If you are behind, keep it closed, finish developing, and don\'t grab pawns. And whenever you can develop with a threat, do it: your opponent spends a move answering, and you gain a move. That is "the initiative": you make the threats, they react.',
+  questions: ['Who has more pieces in play, and is anyone\'s king still in the centre?', 'Can I develop with a threat? If I am ahead, can I open the position now?'],
+  groups: [
+    {
+      title: 'Development',
+      topics: [
+        {
+          id: 'dev-count',
+          title: 'Who is ahead in development?',
+          short: 'Count the knights and bishops that are out, and add one for castling. Two or more ahead is a real lead.',
+          what: 'A quick count tells you who is ahead: one point for each knight and bishop that has left its starting square, and one for castling. Compare the two sides.\n\nA lead of one move is normal (White starts first). Two or more is a real lead, and it is temporary: in a few moves the other side catches up. So the side that is ahead has to use it now, by opening lines, and the side behind has to keep things closed until it is ready.',
+          spot: 'Look at the back ranks: which knights and bishops are still at home? Which king has castled? Count both sides. Queen moves and pawn moves don\'t count: they don\'t bring new pieces into play.',
+          theirs: 'When they are behind, open the position: their pieces at home can\'t help, and their king may still be in the centre.',
+          yours: 'When you are behind, don\'t open lines and don\'t grab pawns: finish developing and castle first.',
+          heads: ['When they are behind', 'When you are behind'],
+          drills: [{ id: 'dev-count', kind: 'weak', ask: 'Who is ahead in development?', label: 'Who is ahead?' }],
+          ideas: ['development'],
+        },
+        {
+          id: 'dev-develop',
+          title: 'Develop every piece, then castle',
+          short: 'Knights and bishops out, each to a useful square, then castle. Don\'t move the same piece twice without a reason.',
+          what: 'The rough plan of every opening: knights and bishops out (usually knights first), castle, then connect the rooks. Each move should bring a new piece into play, to a square where it does something: controls the centre, eyes the enemy king, supports a break.\n\nMoving the same piece twice, early queen trips and pawn moves on the edge all cost time. Sometimes they are right (to win something, or to answer a threat), but each one has to pay for itself.',
+          spot: 'Which of your pieces are still at home? Which one has the most useful square to go to? Is your king still in the centre with the centre about to open?',
+          theirs: 'When they waste time (a second queen move, a pawn grab, a knight wandering), develop faster and look to open the position.',
+          yours: 'With every move, ask: does it bring a new piece into play? If not, is there a good reason?',
+          heads: ['Their pieces', 'Your pieces'],
+          drills: [{ id: 'dev-develop', kind: 'good', ask: 'Develop a piece or castle', label: 'Develop' }],
+          ideas: ['development', 'castle'],
+        },
+        {
+          id: 'dev-greed',
+          title: 'Behind in development? No pawn grabs',
+          short: 'A pawn grabbed while your pieces are at home and your king is in the centre often costs much more than a pawn.',
+          what: 'Taking a pawn costs a move, and often brings a piece (or the queen) to the side of the board. If you are already behind in development, the opponent gets two or three free moves to open lines against your king, and the pawn is soon worth nothing.\n\nIn the Fable–Astra game (November 2026), Black played 12…Nxe4 with the king still on e8, and the engine\'s score went from about +0.8 to +2.3 for White right away. 12…d4, gaining space and time, was right.',
+          spot: 'Before taking a pawn, count development and look at your king: is it still in the centre? Which lines would open after the capture, and whose pieces are ready to use them?',
+          theirs: 'When they grab a pawn and fall behind, don\'t defend the pawn back: develop with threats and open lines towards their king.',
+          yours: 'Take the pawn only if you can finish development safely afterwards. If in doubt, develop first: the pawn is often still there later.',
+          heads: ['When they grab', 'When you are tempted'],
+          drills: [],
+          ideas: ['development', 'gambit'],
+        },
+      ],
+    },
+    {
+      title: 'The initiative',
+      topics: [
+        {
+          id: 'dev-tempo',
+          title: 'Gain time with threats',
+          short: 'A move that develops and attacks something forces them to answer. You get a new piece out; they lose a move.',
+          what: 'A "tempo" is one move of time. When your developing move also attacks their queen, or a piece nobody guards, they have to spend their next move saving it. You brought a new piece into play; they only moved a piece they had already moved. You gained a tempo.\n\nChasing pieces with your queen doesn\'t count: the queen is easily attacked back, and you lose the time again. The best tempo moves are knights and bishops coming out, and pawns that kick a piece while gaining space.',
+          spot: 'Look at their queen and their unguarded pieces: can one of your undeveloped pieces, or a pawn, attack it with its next move, from a safe square?',
+          theirs: 'When they gain tempo on your queen, think about where it will be safe for a while, so they can\'t do it again.',
+          yours: 'Before a quiet developing move, check: is there a developing move that also attacks something? Then play that one.',
+          heads: ['Their threats', 'Your threats'],
+          drills: [{ id: 'dev-tempo', kind: 'good', ask: 'Develop or improve with a threat', label: 'Gain time' }],
+          ideas: ['tempo', 'initiative'],
+        },
+        {
+          id: 'dev-open',
+          title: 'Ahead? Open the position',
+          short: 'A lead in development only lasts a few moves. Use it: open lines with a pawn break or a capture in the centre.',
+          what: 'Pieces need open lines to work: files for the rooks, diagonals for the bishops, squares for the knights. If your pieces are out and theirs are at home, opening the position lets yours attack while theirs can\'t help.\n\nThe tool is a pawn break (a pawn move that attacks one of theirs) or a capture in the centre. Especially when their king is still in the centre, opening the e- or d-file can decide the game. Wait too long, and they castle and catch up.',
+          spot: 'Count development. If you are two or more ahead, look at your centre pawns: which one can attack theirs? Which file or diagonal would open, and whose pieces are ready to use it?',
+          theirs: 'When you are behind and they try to open it, keep it closed if you can (don\'t take, block instead) and castle as fast as possible.',
+          yours: 'Open it now, before the lead is gone. Check first that the break doesn\'t lose a piece: the engine checks that in practice.',
+          heads: ['When you are behind', 'When you are ahead'],
+          drills: [{ id: 'dev-open', kind: 'good', ask: 'Open the position', label: 'Open it' }],
+          ideas: ['pawn-break', 'initiative'],
+        },
+        {
+          id: 'dev-initiative',
+          title: 'Keep the initiative',
+          short: 'When you have the initiative, every move should ask a question. One slow move, and they take it over.',
+          what: 'Having the initiative means you make the threats and they answer them. It is a great advantage, but a temporary one: as soon as you play a slow move, they get time to finish development, consolidate, or start threats of their own.\n\nSo when you have it, keep asking questions: develop with threats, open another line, bring one more piece into the attack. But not at any price: a threat that loses material is not a threat. Use the blunder check from "What does my opponent want?" on every attacking move.',
+          spot: 'Are you making the threats, or are they? If you are, which move keeps the pressure on: another piece into play, another line opened?',
+          theirs: 'When they have the initiative, the goal is to end it: trade an attacking piece, close a line, castle, even give a pawn back to finish development.',
+          yours: 'Keep it with moves that threaten something, but check that each one is safe. If the attack runs out, convert: trade into a better position.',
+          heads: ['When they have it', 'When you have it'],
+          drills: [],
+          ideas: ['initiative', 'tempo'],
+        },
+      ],
+    },
+  ],
+};
+
+export const MODULES: Module[] = [weaknesses, placement, worstPiece, pawns, trades, opponent, convert, development];
 
 export const topicsOf = (m: Module) => m.groups.flatMap((g) => g.topics);
 export const moduleById = (id: string) => MODULES.find((m) => m.id === id);
