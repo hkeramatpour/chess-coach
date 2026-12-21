@@ -48,6 +48,8 @@ export interface DrillPosition {
   kind: PositionKind;
   theme?: Theme;
   lines: CompactLine[]; // engine lines for the side to move, best first
+  /** Reached by following the engine's best line this many moves on from a real game position. */
+  later?: number;
 }
 
 const MATE_HORIZON = 3;

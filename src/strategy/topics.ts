@@ -563,7 +563,112 @@ const opponent: Module = {
   ],
 };
 
-export const MODULES: Module[] = [weaknesses, placement, worstPiece, pawns, trades, opponent];
+const convert: Module = {
+  id: 'convert',
+  name: 'Converting an advantage',
+  tagline: 'You are a piece up: now what? Keep everything safe, trade pieces, take away their counterplay, and turn the extra material into a win, without giving it back.',
+  intro:
+    'Winning material is half the work. The other half is converting it: turning "a piece up" into a won game. At every level, many games are lost from winning positions, not because the advantage was too small, but because the winning side relaxed, grabbed more, or played a fancy move that gave something back.\n\nThe technique is simple and always the same: first make everything safe, then trade pieces (not pawns), take away their counterplay, and only then go forward with your extra material: a passed pawn, the king in the endgame. Practice gives you real positions where you are clearly winning. Play a move that keeps it: the engine checks that the advantage is still there after it.',
+  questions: ['What can they do against me? Is anything of mine loose, is my king safe?', 'Which simple, safe move brings me closer to the win: a trade, a passed pawn, the king?'],
+  groups: [
+    {
+      title: 'The mindset',
+      topics: [
+        {
+          id: 'keep-simple',
+          title: 'Simple and safe wins',
+          short: 'When you are winning, you don\'t need the best move, you need a safe one. Every move that keeps the advantage brings the win closer.',
+          what: 'When you are a piece up, the game is won if nothing goes wrong. So the question changes: not "what is the strongest move?" but "what is the safest good move?" A simple move that keeps everything protected is worth more than a brilliant one that gives them a chance.\n\nThe engine often shows a sharp line that wins faster. You don\'t need it. Any move that keeps you clearly ahead is a good move, and the next one will be easier, because every trade and every quiet improvement makes the win more certain.',
+          spot: 'Before you move, check three things: is anything of mine loose or attacked? Does my move leave a piece unprotected? What are their checks and captures after it? If the answers are "no, no, nothing", play it.',
+          theirs: 'When you are the one behind, do the opposite: keep pieces on, make threats, complicate. A winning player who relaxes can still go wrong.',
+          yours: 'Play the safe move, even if it is slow. In the Fable–Astra game (November 2026), the winning side played a knight move without checking it (37.Nb3), the knight was lost, and a +4.5 position became worse.',
+          heads: ['When you are behind', 'When you are ahead'],
+          drills: [{ id: 'conv-keep', kind: 'good', ask: 'Play a safe move that keeps your advantage', label: 'Keep it winning' }],
+          ideas: ['counting'],
+        },
+        {
+          id: 'counterplay',
+          title: 'Take away their counterplay first',
+          short: 'Before you go forward, ask what they are hoping for: an attack on your king, a passed pawn, a loose piece. Stop that first.',
+          what: 'A player who is behind has only one hope: counterplay. An attack on your king, a dangerous passed pawn, a piece that annoys yours, a back-rank trick. If you stop it, they have nothing, and your extra material wins by itself.\n\nThat is why strong players, when winning, often play a quiet move first: luft for the king (h3), a rook back to guard the first rank, a pawn that takes a square away from their knight. Only then do they go forward.',
+          spot: 'Use the opponent module\'s question: if it were their move, what would they play? If the answer is a check, an attack on something, or a pawn running, deal with it first.',
+          theirs: 'When you are behind, look for exactly these chances: make threats, attack the king, push your own passed pawn. Even a winning opponent can go wrong under pressure.',
+          yours: 'Stop their idea, then go on with your plan. A winning position does not run away; a mistake can.',
+          heads: ['When you are behind', 'When you are ahead'],
+          drills: [],
+          ideas: ['prophylaxis'],
+        },
+        {
+          id: 'no-cheap-checks',
+          title: 'Checks that do nothing',
+          short: 'A check feels strong, but if it doesn\'t win anything or help your plan, it often just drives their king to a better square, or loses the checking piece.',
+          what: 'Checks are tempting: they force a reply, and it feels like progress. But a check that does nothing is a wasted move, and often worse. The king steps to a better square, and the checking piece can end up loose or trapped.\n\nThe Fable–Astra game (November 2026) was decided by two such checks. 22…Rd1+ only helped the white king step up to e2 with tempo, and the engine\'s score jumped from about +1 to +5 for White. Later, with Black better, 39…Re3+?? simply put the rook where the king could take it, and the game was lost.',
+          spot: 'Before you give check, ask: what does it win or improve? Where will their king go, and is that square better for it? Can the checking piece be taken there?',
+          theirs: 'When they give a pointless check, look for the square where your king is safest and most active: their check may help you.',
+          yours: 'Give a check only when it wins something, forces mate, or brings your piece to a square where it wants to be anyway.',
+          heads: ['Their checks', 'Your checks'],
+          drills: [],
+          ideas: ['counting'],
+        },
+      ],
+    },
+    {
+      title: 'The technique',
+      topics: [
+        {
+          id: 'nothing-loose',
+          title: 'First, leave nothing loose',
+          short: 'Their only hope is to win something back. A loose or attacked piece of yours is exactly that hope: fix it first.',
+          what: 'When you are ahead, the opponent is looking for one thing: a way to win material back. Every loose piece (nothing guards it) and every attacked piece gives them that chance, through a fork, a double attack or a simple capture.\n\nSo the first job in a winning position is to make your pieces safe: move the attacked one, guard the loose one, or trade it off. It is not passive; it takes away the opponent\'s last chance.',
+          spot: 'Look at each of your pieces: is it guarded? Is it attacked by something worth less? After your move, check again: did the piece you moved guard something?',
+          theirs: 'When you are behind, go after their loose pieces: a double attack on two loose pieces wins one of them back.',
+          yours: 'Fix it with the simplest move: move it to a safe square, guard it, or trade it. Then go on.',
+          heads: ['When you are behind', 'When you are ahead'],
+          drills: [{ id: 'conv-safe', kind: 'good', ask: 'Keep your piece safe without giving anything back', label: 'Leave nothing loose' }],
+          ideas: ['counting'],
+        },
+        {
+          id: 'trade-down',
+          title: 'Trade pieces, not pawns',
+          short: 'Every trade of pieces makes your extra material count for more. Pawns are what you will win with: keep them.',
+          what: 'With a piece more on a full board, you are a bit stronger. With a piece more and nothing else left, you are overwhelmingly stronger. Each trade of a pair of pieces makes your advantage bigger, and it takes away the pieces they could attack you with.\n\nPawns are different: in the endgame, your pawns are what you queen. Trading pawns brings the game closer to a draw, because with no pawns left even a piece up is sometimes not enough. So: trade pieces, keep pawns.',
+          spot: 'Look for captures where they have to take back: your rook for their rook, your bishop for their knight. Also look for moves that offer a trade: a piece put opposite theirs, guarded, so they must trade or retreat.',
+          theirs: 'When you are behind, avoid trades: keep pieces on, because every trade makes your position worse. Trade pawns instead.',
+          yours: 'Offer trades whenever they don\'t cost you anything. Their best pieces first: the queen, the rook on the open file, the piece that attacks your king.',
+          heads: ['When you are behind', 'When you are ahead'],
+          drills: [{ id: 'conv-trade', kind: 'good', ask: 'Trade a pair of pieces', label: 'Trade down' }],
+          ideas: ['trades'],
+        },
+        {
+          id: 'passed-pawn',
+          title: 'Make the extra pawn count',
+          short: 'In the end, extra material wins by making a new queen. A passed pawn, pushed and supported, does it.',
+          what: 'Most won games are finished the same way: a passed pawn (no enemy pawn can stop it) runs up the board, and the opponent has to give a piece to stop it. That is where your extra material turns into a win.\n\n"Passed pawns must be pushed": every step forward ties down more of their pieces. Push it with your pieces behind it, so it is guarded on every step, and put a rook behind it (yours behind your pawn, or yours behind theirs).',
+          spot: 'Do you have a pawn with no enemy pawn in front of it or on the files next to it? That is a passed pawn. Is the square in front of it safe?',
+          theirs: 'Their passed pawn is their best counterplay: block it with a piece (a knight is ideal), right in front of it.',
+          yours: 'Push it when the next square is safe, with your pieces supporting it. If it can\'t move yet, bring a piece to guard the next square first.',
+          heads: ['Their passed pawn', 'Your passed pawn'],
+          drills: [{ id: 'conv-passer', kind: 'good', ask: 'Push your passed pawn, safely', label: 'Push the passer' }],
+          ideas: ['pawn-break'],
+        },
+        {
+          id: 'king-up',
+          title: 'In the endgame, bring the king',
+          short: 'With the queens gone, the king is no longer in danger: it becomes a strong piece. Walk it to the centre and to the pawns.',
+          what: 'In the middlegame the king hides. In the endgame, with the queens off, it is safe to come out, and it is worth about a minor piece: it guards your pawns, attacks theirs, and escorts a passed pawn to the queening square.\n\nA winning endgame is often won simply by the king walking up the board while the opponent\'s king stays behind.',
+          spot: 'Are the queens gone? Then look at your king: is it still on the back rank? Which square towards the centre or towards the pawns is safe for it?',
+          theirs: 'When their king comes up, keep yours active too: a passive king loses endgames.',
+          yours: 'Before you push pawns or chase pieces, bring the king one step closer. It is rarely a wasted move.',
+          heads: ['Their king', 'Your king'],
+          drills: [{ id: 'conv-king', kind: 'good', ask: 'Bring your king into the game', label: 'King up' }],
+          ideas: ['counting'],
+        },
+      ],
+    },
+  ],
+};
+
+export const MODULES: Module[] = [weaknesses, placement, worstPiece, pawns, trades, opponent, convert];
 
 export const topicsOf = (m: Module) => m.groups.flatMap((g) => g.topics);
 export const moduleById = (id: string) => MODULES.find((m) => m.id === id);

@@ -40,7 +40,13 @@ export type DrillId =
   | 'trade-structure'
   // what does my opponent want? (found by threats.ts, from public/threats.json)
   | 'opp-threat'
-  | 'opp-stop';
+  | 'opp-stop'
+  // converting an advantage (found by convert.ts: they need the engine lines of a position)
+  | 'conv-keep'
+  | 'conv-safe'
+  | 'conv-trade'
+  | 'conv-passer'
+  | 'conv-king';
 
 export interface Finding {
   drill: DrillId;
@@ -724,6 +730,11 @@ const DETECTORS: Record<DrillId, (pos: Pos) => Finding[]> = {
   'trade-structure': () => [],
   'opp-threat': () => [],
   'opp-stop': () => [],
+  'conv-keep': () => [],
+  'conv-safe': () => [],
+  'conv-trade': () => [],
+  'conv-passer': () => [],
+  'conv-king': () => [],
 };
 
 /** Everything one drill finds in a position. */
