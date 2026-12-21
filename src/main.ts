@@ -137,7 +137,7 @@ function route() {
   else if (view === 'fast') renderHome();
   else if (view === 'openings')
     routeOpenings({ shell: (body) => shell('openings', body), engine: judge, engineReady: judgeReady }, parts, new URLSearchParams(query));
-  else if (view === 'strategy') routeStrategy({ shell: (body) => shell('strategy', body) }, parts);
+  else if (view === 'strategy') routeStrategy({ shell: (body) => shell('strategy', body), engine: judge, engineReady: judgeReady }, parts);
   else if (view === 'games') routeGames({ shell: (body) => shell('games', body) }, parts, new URLSearchParams(query));
   else if (view === 'progress') renderProgress();
   else if (view === 'settings') renderSettings();

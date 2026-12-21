@@ -3,19 +3,25 @@
 //   #/s/<module>                       a module's overview: the ideas and your progress
 //   #/s/<module>/learn/<topic>         one idea, with real examples
 //   #/s/<module>/practice[/<topic>]    Spot it: tap what you see, checked at once
-import type { Square } from 'chess.js';
+//                                      (Improve your worst piece: tap it, then play a move)
+import { Chess, type Move, type Square } from 'chess.js';
 import { Board } from '../board.ts';
-import type { DrillPosition, Shape } from '../fastmove.ts';
+import type { Engine } from '../engine.ts';
+import { gradeMove, type AfterAnalysis, type DrillPosition, type Shape } from '../fastmove.ts';
 import { logEvent } from '../log.ts';
 import { loadPool } from '../pool.ts';
 import { store } from '../store.ts';
 import { bindIdeas, closeIdea, esc, ideaChips, paras } from '../openings/ui.ts';
 import { detect, type Finding } from './detect.ts';
+import { PIECE_NAME, bestEffect, engineText, planText, worstQuestion, type WorstQuestion } from './activity.ts';
 import { MODULES, moduleById, topicsOf, type Drill, type Module, type Topic } from './topics.ts';
 import { RECENT, markRead, recordAnswer, strategyProgress, topicStats } from './store.ts';
 
 export interface StrategyContext {
   shell(body: string): void;
+  /** Judges the moves you play in "Improve your worst piece". */
+  engine: Engine;
+  engineReady: Promise<void>;
 }
 
 let ctx: StrategyContext;
@@ -36,6 +42,7 @@ export function routeStrategy(c: StrategyContext, parts: string[]) {
   const [section = '', id = ''] = parts.slice(2);
   const topic = topicsOf(m).find((t) => t.id === id);
   if (section === 'learn' && topic) return renderLearn(m, topic);
+  if (section === 'practice' && m.id === 'worst-piece') return renderWorstPractice(m);
   if (section === 'practice') return renderPractice(m, topic && topic.drills.length ? topic : null);
   return renderModule(m);
 }
@@ -78,7 +85,6 @@ const COMING = [
   { name: 'Pawn breaks and pawn structures', text: 'Which pawn move opens the position for you, and what each structure asks you to do.' },
   { name: 'Good and bad trades', text: 'Which pieces to trade and which to keep: trade your bad pieces, their good ones, and trade when you are ahead.' },
   { name: 'What does my opponent want?', text: 'Prophylaxis: find the opponent\'s plan or threat before it comes, and stop it with one quiet move.' },
-  { name: 'Improve your worst piece', text: 'When nothing is happening: find your least useful piece and bring it to a better square.' },
 ];
 
 function renderHub() {
@@ -184,6 +190,20 @@ interface Item {
   findings: Finding[];
 }
 
+/** What a drill finds in a position. The worst-piece drills need the position's engine lines. */
+function findingsFor(pos: DrillPosition, drill: Drill): Finding[] {
+  if (drill.id !== 'worst' && drill.id !== 'improve') return detect(pos.fen, drill.id);
+  const q = worstQuestion(pos);
+  if (!q) return [];
+  if (drill.id === 'worst') return q.w.worst.map((a) => ({ drill: 'worst', side: a.color, squares: [a.square], text: a.why }));
+  const a = q.w.worst[0];
+  const route = q.w.route ?? [];
+  const arrows = q.engine
+    ? [{ orig: q.engine.from, dest: q.engine.to }]
+    : route.slice(1).map((t, k) => ({ orig: route[k], dest: t }));
+  return [{ drill: 'improve', side: a.color, squares: [a.square], text: `${a.why} ${planText(q)}`, arrows }];
+}
+
 /**
  * Up to n positions that show these drills, from your own games first (a third of them) and
  * the position pool. Each position asks about one drill; positions with 1–3 answers only, so a
@@ -204,7 +224,7 @@ function pickPositions(pool: DrillPosition[], drills: Drill[], n: number, maxAns
       // Try each drill once for this position, starting with the next one in turn.
       for (let k = 0; k < drills.length; k++) {
         const drill = drills[(turn + k) % drills.length];
-        const findings = detect(pos.fen, drill.id);
+        const findings = findingsFor(pos, drill);
         if (findings.length >= 1 && findings.length <= maxAnswers) {
           items.push({ pos, drill, findings });
           used.add(pos.id);
@@ -251,8 +271,8 @@ function renderLearn(m: Module, t: Topic) {
       <h3>What it is</h3>${paras(t.what)}
       <h3>How to spot it</h3>${paras(t.spot)}
       <div class="st-two">
-        <div><h3>${t.drills.some((d) => d.kind !== 'weak') ? 'Their pieces' : 'When it\'s theirs'}</h3>${paras(t.theirs)}</div>
-        <div><h3>${t.drills.some((d) => d.kind !== 'weak') ? 'Your pieces' : 'When it\'s yours'}</h3>${paras(t.yours)}</div>
+        <div><h3>${t.heads?.[0] ?? (t.drills.some((d) => d.kind !== 'weak') ? 'Their pieces' : 'When it\'s theirs')}</h3>${paras(t.theirs)}</div>
+        <div><h3>${t.heads?.[1] ?? (t.drills.some((d) => d.kind !== 'weak') ? 'Your pieces' : 'When it\'s yours')}</h3>${paras(t.yours)}</div>
       </div>
       ${t.ideas?.length ? `<div class="st-ideas">${ideaChips(t.ideas)}</div>` : ''}
     </section>
@@ -292,7 +312,10 @@ function renderLearn(m: Module, t: Topic) {
         return;
       }
       showPosition(board, item.pos);
-      board.shapes(item.findings.map((f) => ({ orig: f.squares[0], brush: brushOf(drill) })));
+      board.shapes([
+        ...item.findings.map((f) => ({ orig: f.squares[0], brush: drill.id === 'improve' ? ('red' as const) : brushOf(drill) })),
+        ...item.findings.flatMap((f) => (f.arrows ?? []).map((a) => ({ ...a, brush: 'green' as const }))),
+      ]);
       pos.innerHTML = positionLabel(item.pos);
       ul.innerHTML = item.findings.map((f) => `<li class="st-f ${drill.kind}"><b>${whose(f, item.pos.fen)}:</b> ${esc(f.text)}</li>`).join('');
     };
@@ -460,6 +483,278 @@ function runRound(m: Module, t: Topic | null, board: Board, items: Item[], token
   show();
 }
 
+// ---------------------------------------------------------------- Practice: Improve your worst piece
+
+interface WorstItem {
+  pos: DrillPosition;
+  q: WorstQuestion;
+}
+
+/** Positions with a clear worst piece that the engine also wants to improve: a third from your games. */
+function pickWorst(pool: DrillPosition[], n: number): WorstItem[] {
+  const recent = new Set(strategyProgress().seen);
+  const items: WorstItem[] = [];
+  const perType: Record<string, number> = {};
+  const take = (list: DrillPosition[], quota: number, skipRecent: boolean) => {
+    for (const pos of list) {
+      if (items.length >= quota) break;
+      if ((skipRecent && recent.has(pos.id)) || items.some((i) => i.pos.id === pos.id)) continue;
+      const q = worstQuestion(pos);
+      if (!q) continue;
+      const t = q.w.worst[0].type;
+      if ((perType[t] ?? 0) >= Math.ceil(n / 2)) continue; // a mix of bishops, knights and rooks
+      perType[t] = (perType[t] ?? 0) + 1;
+      items.push({ pos, q });
+    }
+  };
+  take(shuffle(store.myGames().positions), Math.ceil(n / 3), true);
+  take(shuffle(pool), n, true);
+  if (items.length < n) take(shuffle(pool), n, false); // seen them all lately: repeats are better than nothing
+  return shuffle(items);
+}
+
+const pieceName = (fen: string, s: Square) => `${PIECE_NAME[new Chess(fen).get(s)!.type]} on ${s}`;
+
+async function analyseAfter(move: Move): Promise<AfterAnalysis> {
+  const c = new Chess(move.after);
+  if (c.isCheckmate()) return { score: null, pv: [], mated: true, stalemate: false };
+  if (c.isDraw()) return { score: null, pv: [], mated: false, stalemate: true };
+  await ctx.engineReady;
+  const a = await ctx.engine.analyse(move.after, { depth: 12 });
+  const top = a.lines[0];
+  return { score: top?.score ?? { cp: 0 }, pv: top?.pv ?? [], mated: false, stalemate: false };
+}
+
+function renderWorstPractice(m: Module) {
+  logEvent('strategy_page', { module: m.id, page: 'practice', topic: 'all' });
+  frame(
+    m,
+    'practice',
+    `<div class="op-tabs"><span class="st-practice-title"><b>Improve your worst piece</b> · find it, then make it better</span><a href="#/s/${m.id}/learn/worst-find">Learn this first</a></div>
+    <div class="study st-board">
+      <div class="board-wrap"><div id="st-board" class="board"></div></div>
+      <div class="study-side">
+        <div class="st-count small muted" id="st-count"></div>
+        <p class="st-ask" id="st-ask">Loading positions…</p>
+        <p class="small muted" id="st-pos"></p>
+        <ul class="st-findings" id="st-list"></ul>
+        <div class="st-actions">
+          <button class="button" id="st-retry" hidden>Try another move</button>
+          <button class="button" id="st-idea" hidden>Show the idea</button>
+          <button class="button primary" id="st-next" hidden>Next position</button>
+        </div>
+      </div>
+    </div>`,
+  );
+  const board = new Board(document.getElementById('st-board')!);
+  board.api.set({ draggable: { enabled: false } });
+  const token = pageToken;
+  loadPool().then((pool) => {
+    if (token !== pageToken) return;
+    const items = pickWorst(pool, ROUND);
+    if (!items.length) {
+      document.getElementById('st-ask')!.textContent = 'No positions found right now: try again later.';
+      return;
+    }
+    runWorstRound(m, board, items, token);
+  });
+}
+
+function runWorstRound(m: Module, board: Board, items: WorstItem[], token: number) {
+  let i = 0;
+  let stage: 'tap' | 'move' | 'judging' | 'done' = 'tap';
+  let target: Square = items[0].q.w.worst[0].square;
+  let tries = 0;
+  let found = 0;
+  let improved = 0;
+  let lastTap = { key: '', at: 0 };
+  const $ = (id: string) => document.getElementById(id)!;
+  const retryBtn = $('st-retry') as HTMLButtonElement;
+  const ideaBtn = $('st-idea') as HTMLButtonElement;
+  const nextBtn = $('st-next') as HTMLButtonElement;
+  const live = () => token === pageToken;
+  const orientation = (fen: string) => (turnOf(fen) === 'w' ? 'white' : 'black');
+
+  const show = () => {
+    const { pos } = items[i];
+    stage = 'tap';
+    tries = 0;
+    showPosition(board, pos);
+    board.api.set({ draggable: { enabled: false } });
+    $('st-count').textContent = `Position ${i + 1} of ${items.length}`;
+    $('st-ask').innerHTML = '<b>Step 1.</b> Which is your worst piece? Tap it.';
+    $('st-pos').innerHTML = `${positionLabel(pos)} Count the safe squares of your knights, bishops and rooks: squares they can go to that your own pieces don't block and no enemy pawn covers.`;
+    $('st-list').innerHTML = '';
+    retryBtn.hidden = ideaBtn.hidden = nextBtn.hidden = true;
+  };
+
+  const onTap = (s: Square) => {
+    const { pos, q } = items[i];
+    const piece = new Chess(pos.fen).get(s);
+    const side = turnOf(pos.fen);
+    if (!piece || piece.color !== side) {
+      $('st-list').innerHTML = '<li class="small muted">Tap one of your own pieces.</li>';
+      return;
+    }
+    if (piece.type === 'q' || piece.type === 'k' || piece.type === 'p') {
+      $('st-list').innerHTML =
+        '<li class="small muted">Only knights, bishops and rooks count here: the queen moves easily anyway, and the king and the pawns have other jobs.</li>';
+      return;
+    }
+    const right = q.w.worst.some((a) => a.square === s);
+    if (right) found++;
+    recordAnswer('worst', pos.id, right);
+    logEvent('strategy_answer', { drill: 'worst', pos: pos.id, right });
+    target = right ? s : q.w.worst[0].square;
+    const tapped = q.w.all.find((a) => a.square === s)!;
+    const summary = q.w.all.map((a) => `${PIECE_NAME[a.type]} ${a.square} (${a.reach.length})`).join(', ');
+    $('st-list').innerHTML = `
+      <li class="st-verdict ${right ? 'ok' : ''}">${right ? 'Yes, that is your worst piece.' : 'Not quite: there is a worse one (yellow).'}</li>
+      ${q.w.worst.map((a) => `<li class="st-f ${right ? 'found' : 'missed'}">${esc(a.why)}</li>`).join('')}
+      ${right ? '' : `<li class="st-f wrong">${esc(tapped.why)}</li>`}
+      <li class="small muted">Your pieces from worst to best, with their safe squares: ${esc(summary)}.</li>`;
+    stage = 'move';
+    startMove(right ? [] : [{ orig: s, brush: 'red' as const }]);
+  };
+
+  const startMove = (extra: Shape[] = []) => {
+    const { pos } = items[i];
+    stage = 'move';
+    board.show(pos.fen, { interactive: true, onMove: (mv) => void onMove(mv), orientation: orientation(pos.fen), lastMove: pos.last ? [pos.last.from, pos.last.to] : undefined });
+    board.api.set({ draggable: { enabled: true } });
+    board.shapes([{ orig: target, brush: 'yellow' }, ...extra]);
+    const also = items[i].q.w.worst.filter((a) => a.square !== target).map((a) => pieceName(pos.fen, a.square));
+    $('st-ask').innerHTML = `<b>Step 2.</b> Play a move that makes your ${esc(pieceName(pos.fen, target))}${
+      also.length ? ` (or your ${esc(also[0])}, just as bad)` : ''
+    } better: a better square, a pawn move that frees it, or a trade.`;
+    retryBtn.hidden = ideaBtn.hidden = true;
+    nextBtn.hidden = true;
+  };
+
+  const onMove = async (move: Move) => {
+    if (!live() || stage !== 'move') return;
+    const { pos, q } = items[i];
+    stage = 'judging';
+    tries++;
+    board.freeze();
+    const note = document.createElement('li');
+    note.className = 'small muted';
+    note.textContent = 'Checking your move with the engine…';
+    $('st-list').append(note);
+    const after = await analyseAfter(move);
+    if (!live() || items[i].pos !== pos) return;
+    const verdict = gradeMove(pos, move, after);
+    const effect = bestEffect(pos.fen, move, q.w);
+    const safe = verdict.outcome !== 'miss';
+    const solved = effect.improves && safe;
+    if (tries === 1) {
+      if (solved) improved++;
+      recordAnswer('improve', pos.id, solved);
+      logEvent('strategy_answer', { drill: 'improve', pos: pos.id, move: move.san, improves: effect.improves, loss: Math.round(verdict.loss) });
+    }
+    const piece = pieceName(pos.fen, effect.square);
+    const engineNote = q.engine
+      ? q.engine.san === move.san
+        ? 'That is the engine\'s choice too.'
+        : `The engine's choice: ${engineText(q)}`
+      : '';
+    let head: string;
+    let lines: string[];
+    if (solved) {
+      head = `✓ ${move.san}: good, your ${piece} is better.`;
+      lines = [effect.text, ...(engineNote ? [engineNote] : [])];
+    } else if (effect.improves) {
+      head = `${move.san} helps the ${piece}, but it costs too much.`;
+      lines = [effect.text, ...verdict.details];
+    } else if (safe) {
+      head = `${move.san} is a fine move, but it doesn't help your worst piece.`;
+      lines = [effect.text];
+    } else {
+      head = `${move.san} doesn't help the piece, and the engine doesn't like it.`;
+      lines = [effect.text, ...verdict.details];
+    }
+    note.remove();
+    $('st-list').insertAdjacentHTML(
+      'beforeend',
+      `<li class="st-verdict ${solved ? 'ok' : ''}">${esc(head)}</li>${lines.map((l) => `<li class="st-f ${solved ? 'found' : 'missed'}">${esc(l)}</li>`).join('')}`,
+    );
+    board.shapes([
+      { orig: move.from as Square, dest: move.to as Square, brush: solved ? 'green' : 'blue' },
+      ...(safe ? [] : verdict.shapes.filter((x) => x.brush === 'red')),
+    ]);
+    stage = 'done';
+    retryBtn.hidden = solved;
+    ideaBtn.hidden = solved;
+    nextBtn.hidden = false;
+    nextBtn.textContent = i + 1 < items.length ? 'Next position' : 'See your round';
+  };
+
+  const showIdea = () => {
+    const { pos, q } = items[i];
+    board.show(pos.fen, { interactive: false, orientation: orientation(pos.fen), lastMove: pos.last ? [pos.last.from, pos.last.to] : undefined });
+    const route = q.w.route ?? [];
+    board.shapes([
+      { orig: q.w.worst[0].square, brush: 'yellow' },
+      ...(q.engine ? [{ orig: q.engine.from, dest: q.engine.to, brush: 'green' as const }] : []),
+      ...route.slice(1).map((t, k) => ({ orig: route[k], dest: t, brush: 'blue' as const })),
+    ]);
+    $('st-list').insertAdjacentHTML(
+      'beforeend',
+      `<li class="st-f found">${esc(planText(q))}${q.engine && route.length ? ' (Green: the engine\'s move. Blue: the route.)' : ''}</li>`,
+    );
+    ideaBtn.hidden = true;
+    retryBtn.hidden = false;
+  };
+
+  const finish = () => {
+    $('st-content').innerHTML = `<section class="card st-done">
+        <h2>Round done</h2>
+        <p>Worst piece found: <b>${found} of ${items.length}</b> · improved on the first try: <b>${improved} of ${items.length}</b></p>
+        <p>${
+          improved >= items.length * 0.8
+            ? 'Very good: you see which piece needs help, and how. Use the same question in your own games when you don\'t know what to do.'
+            : improved >= items.length * 0.5
+              ? 'Good progress. Another round will make it quicker to see.'
+              : 'This takes practice. Count the safe squares of each piece slowly, and look at the idea when you miss one.'
+        }</p>
+        <div class="st-actions">
+          <a class="button primary" href="#/s/${m.id}/practice" id="st-again">Another round</a>
+          <a class="button" href="#/s/${m.id}">Back to the module</a>
+        </div>
+      </section>`;
+    document.getElementById('st-again')!.addEventListener('click', (e) => {
+      e.preventDefault();
+      routeStrategy(ctx, ['s', m.id, 'practice']);
+    });
+  };
+
+  board.api.set({
+    events: {
+      select: (key) => {
+        if (!live() || stage !== 'tap') return;
+        const now = Date.now();
+        if (lastTap.key === key && now - lastTap.at < 350) return; // the same tap, reported twice
+        lastTap = { key, at: now };
+        board.api.selectSquare(null);
+        onTap(key as Square);
+      },
+    },
+  });
+  retryBtn.addEventListener('click', () => {
+    const lis = [...$('st-list').children];
+    // Keep the step 1 answer, drop the last move's verdict.
+    const firstVerdict = lis.findIndex((li, k) => k > 0 && li.classList.contains('st-verdict'));
+    if (firstVerdict > 0) lis.slice(firstVerdict).forEach((li) => li.remove());
+    startMove();
+  });
+  ideaBtn.addEventListener('click', showIdea);
+  nextBtn.addEventListener('click', () => {
+    i++;
+    if (i < items.length) show();
+    else finish();
+  });
+  show();
+}
 
 /** The Strategy card on the Home page: the next idea to read, or a practice round. */
 export function strategyHomeCard(): string {
@@ -470,9 +765,10 @@ export function strategyHomeCard(): string {
   const practised = Object.values(p.drills).reduce((n, s) => n + s.seen, 0);
   return `<section class="card today-card strategy">
       <div class="tc-head"><span class="tc-icon">🧭</span><h2>Strategy</h2></div>
-      <p>Weaknesses on both sides, and the best squares for your pieces. ${read} of ${total} ideas read${practised ? `, ${practised} positions practised` : ''}.</p>
+      <p>Weaknesses on both sides, the best squares for your pieces, and what to do when nothing is happening. ${read} of ${total} ideas read${practised ? `, ${practised} positions practised` : ''}.</p>
       ${next ? `<a class="button primary" href="#/s/${next.m.id}/learn/${next.t.id}">Next idea: ${esc(next.t.title)}</a>` : ''}
       <a class="button" href="#/s/weaknesses/practice">Spot the weaknesses</a>
       <a class="button" href="#/s/placement/practice">Spot good and bad pieces</a>
+      <a class="button" href="#/s/worst-piece/practice">Improve your worst piece</a>
     </section>`;
 }
