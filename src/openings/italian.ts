@@ -23,6 +23,24 @@ export const italian: Opening = {
     weakWhen:
       'Black simply copies you and knows the plans: then it is equal and slow. If you want a sharp fight, choose the Centre Attack (5.d4) or 4.Ng5 lines.',
   },
+  profile: {
+    moves: '1.e4 e5 2.Nf3 Nc6 3.Bc4',
+    style: 'Classical and calm: quick development, then a slow build-up',
+    theory: 'some',
+    strengths: [
+      'Natural moves: the pieces go to good squares, you castle early, and the same plans (the knight trip to g3, the d3–d4 break) come back game after game.',
+      'The c4-bishop aims at f7, the weakest square in Black\'s camp. At club level many games are decided by a tactic on f7.',
+      'Very solid: your pawns on e4, d3 and c3 are hard to attack, so you rarely lose quickly.',
+      'It teaches the basics every other opening uses: the centre, development, king safety and where the pieces belong.',
+    ],
+    weaknesses: [
+      'Against a Black player who knows it, it is equal and slow: Black copies your setup and there is no forced advantage.',
+      'Black can trade your best piece, the c4-bishop, with ...Be6 or ...Na5, and the pressure on f7 is gone.',
+      'It only answers 1...e5. Against the Sicilian, French, Caro-Kann and the rest you need the Alapin and the short answers in Learn.',
+      'Some sharp side lines (4.Ng5 in the Two Knights, the ...Nd4 traps) need concrete moves, not just plans.',
+    ],
+    suits: 'Players who want a calm, classical game with all the pieces on the board and plans they can repeat.',
+  },
   lines: [
     {
       id: 'main',

@@ -24,6 +24,24 @@ export const queensGambit: Opening = {
     weakWhen:
       'Black knows the structure too and counterattacks on the kingside in time: then you must defend calmly. Against 1...Nf6 and other first moves you need a different setup (see Their other defences).',
   },
+  profile: {
+    moves: '1.d4 d5 2.c4',
+    style: 'Strategic: steady pressure on the centre and the queenside',
+    theory: 'a lot',
+    strengths: [
+      'One of the soundest openings: 2.c4 attacks Black\'s centre without giving anything away (Black can\'t keep the "gambit" pawn).',
+      'Long-term pressure: the Carlsbad structure and the minority attack (b4–b5) give you a plan even when nothing is happening.',
+      'Few early tactics against you: your king is safe and Black\'s counterplay is slow.',
+      'The plans teach real strategy: weak pawns, open files, good and bad bishops.',
+    ],
+    weaknesses: [
+      'Black has many good defences (the QGD, the Slav, the Queen\'s Gambit Accepted, and the Indian setups after 1...Nf6), each with its own plans.',
+      'Quiet games: if you like early attacks on the king, it can feel slow.',
+      'Black frees the position with ...c5 or ...e5 at the right moment. If you play without a plan, Black equalises.',
+      'The Indian defences (1...Nf6 with ...g6 or ...Bb4) lead to other structures you must learn as well.',
+    ],
+    suits: 'Patient players who like plans and pawn structures more than early tactics.',
+  },
   lines: [
     {
       id: 'main',

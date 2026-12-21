@@ -23,6 +23,22 @@ export const blackSetup: Opening = {
     weakWhen:
       'You play the moves on autopilot: ...Bf5 when White\'s bishop is already on d3 just loses the bishop, b7 falls to Qb3 if you forget it, and castling when e4–e5 forks two pieces costs a piece. Look at what White\'s last move threatens before you make your setup move.',
   },
+  profile: {
+    moves: '…d5, …Nf6, …c6, …Bf5, …e6',
+    style: 'One simple setup against everything',
+    theory: 'little',
+    strengths: [
+      'Nearly the same moves against every first move: ...d5, ...Nf6, ...c6, ...Bf5, ...e6, ...Nbd7.',
+      'Little to memorise: the plans repeat.',
+      'Solid: no weak squares, and your king castles quickly.',
+    ],
+    weaknesses: [
+      'It is not the best answer to every move: against some setups (1.c4 with g3, 1.f4) other replies are more active.',
+      'It can be passive: you rarely take the initiative straight from the opening.',
+      'Watch b7 and the bishop on f5 when White\'s queen comes to b3.',
+    ],
+    suits: 'Anyone who wants a safe default against White\'s rarer first moves without studying each of them.',
+  },
   lines: [
     {
       id: 'main',

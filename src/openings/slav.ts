@@ -27,6 +27,24 @@ export const slav: Opening = {
     weakWhen:
       'You play ...Bf5 on autopilot: Qb3 against b7, Nh4 against the bishop, and ...b5 at the wrong moment are the main ways to lose material.',
   },
+  profile: {
+    moves: '1.d4 d5 2.c4 c6',
+    style: 'Solid: the Caro-Kann\'s twin against 1.d4',
+    theory: 'some',
+    strengths: [
+      'You hold d5 with a pawn and keep the light bishop free: ...Bf5 or ...Bg4 before ...e6.',
+      'The same ideas as your Caro-Kann, so the two openings help each other.',
+      'The same setup works against the London, the Colle and White\'s other quiet systems.',
+      'Sound: you rarely get a bad position out of the opening.',
+    ],
+    weaknesses: [
+      'After ...Bf5 your b7-pawn is a target for White\'s queen on b3.',
+      'The Exchange Slav is symmetrical and drawish: it is hard to win against a careful opponent.',
+      'In the main line (4.Nc3 dxc4 5.a4) White has the centre for a while, and you must know the moves.',
+      'Gambits (the Blackmar–Diemer) and an early Qb3 need concrete answers.',
+    ],
+    suits: 'Players who like solid structures and want one family of ideas against both 1.e4 (Caro-Kann) and 1.d4.',
+  },
   // lines[0] is the main line.
   lines: [...mainLines, ...exchangeLines, ...otherLines],
   mistakes,

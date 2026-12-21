@@ -226,6 +226,26 @@ function repertoireMap(): string {
     </div>`;
 }
 
+/** The openings of one side next to each other: style, theory, the main strength and weakness. */
+function compareHtml(side: 'white' | 'black'): string {
+  const ops = OPENINGS.filter((o) => o.side === side);
+  if (ops.length < 2) return '';
+  return `<details class="compare card">
+      <summary><b>⚖️ Compare your ${sideName(side)} openings</b> <span class="muted small">strengths and weaknesses side by side</span></summary>
+      <div class="cmp-list">${ops
+        .map(
+          (op) => `<a class="cmp-item" href="#/o/${op.id}">
+            <span class="cmp-head"><b>${esc(op.name)}</b> <span class="cmp-moves">${esc(op.profile.moves)}</span></span>
+            <span class="small">${esc(op.profile.style)} · ${theoryMeter(op.profile.theory)}</span>
+            <span class="small cmp-plus">${esc(op.profile.strengths[0])}</span>
+            <span class="small cmp-minus">${esc(op.profile.weaknesses[0])}</span>
+            <span class="small muted">Suits: ${esc(op.profile.suits)}</span>
+          </a>`,
+        )
+        .join('')}</div>
+    </details>`;
+}
+
 function renderList() {
   const prog = allProgress();
   const group = (side: 'white' | 'black') => {
@@ -242,7 +262,7 @@ function renderList() {
     const soon = COMING.filter((c) => c.side === side)
       .map((c) => `<div class="opening-card soon"><span class="opening-name">${esc(c.name)}</span><span class="muted small">${esc(c.tagline)}</span><span class="tag">Coming soon</span></div>`)
       .join('');
-    return `<section class="op-group"><h2>You play ${sideName(side)}</h2>${side === 'black' ? repertoireMap() : ''}<div class="opening-list">${ops}${soon}</div></section>`;
+    return `<section class="op-group"><h2>You play ${sideName(side)}</h2>${side === 'black' ? repertoireMap() : ''}${compareHtml(side)}<div class="opening-list">${ops}${soon}</div></section>`;
   };
   ctx.shell(`
     <section class="page-head">
@@ -313,6 +333,27 @@ function shortHtml(op: Opening) {
     </section>`;
 }
 
+const THEORY = { little: 1, some: 2, 'a lot': 3 } as const;
+
+function theoryMeter(t: Opening['profile']['theory']) {
+  const n = THEORY[t];
+  return `<span class="theory" title="How much theory you need: ${esc(t)}"><span class="dots" aria-hidden="true">${'●'.repeat(n)}${'○'.repeat(3 - n)}</span> ${esc(t)} theory</span>`;
+}
+
+/** What the opening is good and bad at, to compare it with the others. */
+function profileHtml(op: Opening) {
+  const p = op.profile;
+  return `<section class="card ov-profile">
+      <h2>Strengths and weaknesses</h2>
+      <p class="pf-style"><b>${esc(p.style)}</b> · ${theoryMeter(p.theory)}</p>
+      <div class="pf-cols">
+        <div class="pf-col pf-plus"><h3>Strengths</h3><ul>${p.strengths.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>
+        <div class="pf-col pf-minus"><h3>Weaknesses</h3><ul>${p.weaknesses.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>
+      </div>
+      <p class="pf-suits"><b>Suits:</b> ${esc(p.suits)}</p>
+    </section>`;
+}
+
 // ---------------------------------------------------------------- the Overview panel
 // "📋 Overview" on every page of an opening opens the plans over the page, so you can
 // look them up in the middle of a line or in Explore and come back to the same spot.
@@ -328,6 +369,7 @@ function panelHtml(op: Opening) {
         <div class="ovp-body">
           ${cheatHtml(op)}
           ${shortHtml(op)}
+          ${profileHtml(op)}
           <p class="small muted">Close with ✕, Esc or O. <a href="#/o/${op.id}">The full Overview page</a></p>
         </div>
       </aside>
@@ -426,6 +468,7 @@ function renderOverview(op: Opening) {
           .join('')}</ol>
       </section>
       ${shortHtml(op)}
+      ${profileHtml(op)}
     </div>`;
   frame(op, 'overview', '', content);
 }
