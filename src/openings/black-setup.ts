@@ -8,9 +8,9 @@ export const blackSetup: Opening = {
   name: 'Against everything else',
   side: 'black',
   light: true,
-  covers: ['1.d4', '1.c4', '1.Nf3', '1.g3', '1.b3', '1.f4', '1.Nc3', '1.d3', '1.e3'],
+  covers: ['1.c4', '1.Nf3', '1.g3', '1.b3', '1.f4', '1.Nc3', '1.d3', '1.e3'],
   tagline:
-    'One solid setup for every first move but 1.e4: pawns on d5, c6 and e6, the light bishop out to f5 (or g4) before ...e6, knights on f6 and d7, then castle. The same family of ideas as your Caro-Kann.',
+    'One solid setup for 1.c4, 1.Nf3 and every other first move (the Caro-Kann answers 1.e4, the Slav 1.d4): pawns on d5, c6 and e6, the light bishop out to f5 (or g4) before ...e6, knights on f6 and d7, then castle. Its 1.d4 lines are a quick version of your Slav course.',
   card: {
     structure:
       'Your pawns stand on d5, c6 and e6, a solid wall White can\'t easily attack. Your light-squared bishop has already left through the open c8–h3 diagonal, so it isn\'t shut in behind its own pawns.',
