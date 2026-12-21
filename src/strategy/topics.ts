@@ -27,6 +27,8 @@ export interface Topic {
   yours: string;
   /** Detectors that find it in real positions (none: a reading page only). */
   drills: Drill[];
+  /** Headings for the "theirs" and "yours" paragraphs, when the usual ones don't fit. */
+  heads?: [string, string];
   /** Ideas from the openings' ideas library that explain more. */
   ideas?: string[];
 }
@@ -265,7 +267,59 @@ const placement: Module = {
   ],
 };
 
-export const MODULES: Module[] = [weaknesses, placement];
+const worstPiece: Module = {
+  id: 'worst-piece',
+  name: 'Improve your worst piece',
+  tagline: 'When nothing is happening: find the piece that does the least, and make it better with one move. A plan you can use in every quiet position.',
+  intro:
+    'In many positions there is no tactic and no obvious plan. Then the simplest good plan is this: find your worst piece, the one doing the least, and make it better. Your position is only as strong as its weakest part, and a piece that does nothing is like playing a piece down.\n\nHere "worst" means the piece with the fewest safe squares: squares it can go to that are not blocked by your own pieces and not covered by an enemy pawn. You can count them with your own eyes. Only knights, bishops and rooks are rated: the queen moves easily anyway, and the king has its own rules.\n\nPractice has two steps: tap your worst piece, then play a move that makes it better. The engine checks that your move doesn\'t lose anything.',
+  questions: ['Which of my pieces does the least right now?', 'What one move makes it better: a new square, a pawn move that frees it, or a trade?'],
+  groups: [
+    {
+      title: 'The idea',
+      topics: [
+        {
+          id: 'worst-find',
+          title: 'Which piece is your worst?',
+          short: 'Count each piece\'s safe squares: the one with the fewest, stuck behind its own pawns or on the edge, is your worst piece.',
+          what: 'Every piece wants room to work. A knight in the centre can go to 8 squares; a bishop on an open diagonal sees across the board; a rook on an open file reaches the enemy camp. Your worst piece is the one with the least room: a bishop shut in by its own pawns, a knight on the edge with nowhere to go, a rook behind its own pawn, a piece that never left its starting square.',
+          spot: 'For each knight, bishop and rook, ask: "Where can it go?" Count the squares it can move to that your own pieces don\'t block and that an enemy pawn doesn\'t cover (a pawn would just chase it away). The usual suspects:\n\n• A bishop behind its own pawns on its colour (the "bad bishop").\n• A knight on the rim, or one whose squares are all covered by pawns.\n• A rook on a file closed by its own pawn, or still in the corner.\n• Any piece still on its starting square after move 12.',
+          theirs: 'Their worst piece is good news for you: keep it bad. Don\'t trade it off, keep the pawns that block it where they are, and take away the squares it wants. Fighting against a side whose bishop is "a big pawn" is like playing with an extra piece.',
+          yours: 'Your worst piece is your plan: when there is no tactic, ask "which piece does the least?" and fix that first. It is the answer to "I don\'t know what to do".',
+          heads: ['Their worst piece', 'Your worst piece'],
+          drills: [{ id: 'worst', kind: 'bad', ask: 'Tap your worst piece', label: 'Worst piece' }],
+          ideas: ['bad-bishop'],
+        },
+        {
+          id: 'worst-fix',
+          title: 'Making it better',
+          short: 'Three ways: move it to a better square (even two moves away), move a pawn out of its way, or trade it for one of their good pieces.',
+          what: 'Once you know your worst piece, there are three ways to fix it.\n\n1. Reroute it. Find a better square, even if it takes two moves to get there: a knight goes back to come forward (Nb1–d2–f1–g3), a bishop leaves the pawn chain, a rook moves to an open file or lifts to the 3rd rank.\n\n2. Free it. Move the pawn that is in its way, or move one of your own pieces off its diagonal or file. One pawn move can turn a dead bishop into a strong one.\n\n3. Trade it. If it can\'t be improved, swap it for one of their good pieces: your bad bishop for their good knight is a great trade.',
+          spot: 'Look where the piece wants to be: an outpost for a knight, an open diagonal for a bishop, an open file for a rook. Then find the shortest safe road there. If there is no road, look at what blocks it.',
+          theirs: 'Watch where their worst piece wants to go and get there first: put a pawn or a piece on its dream square, or keep its diagonal closed.',
+          yours: 'Improving a piece slowly is fine: two quiet moves that bring a knight from the edge to the centre are often better than one "active" move that does nothing. Just check first that nothing of yours is hanging, and that the opponent has no threat.',
+          heads: ['Their worst piece', 'Your worst piece'],
+          drills: [{ id: 'improve', kind: 'good', ask: 'Play a move that makes your worst piece better', label: 'Improve it' }],
+          ideas: ['knight-tour'],
+        },
+        {
+          id: 'worst-when',
+          title: 'When to use it',
+          short: 'In quiet positions: after you have checked for threats and tactics, and found none.',
+          what: 'Improving your worst piece is the plan for quiet positions, where nobody is attacking anything. It is not the plan when something is hanging or the opponent has a threat: then that comes first.\n\nSo the order of thinking on every move is:\n\n1. What does their last move want? Is anything of mine attacked?\n2. Do I have a tactic: a check, a capture, a threat?\n3. If not: which of my pieces does the least, and how do I make it better?',
+          spot: 'A quiet position: no pieces hanging, no checks or captures that win something, the kings safe. Most positions after the opening are like this, more often than you think.',
+          theirs: 'When your opponent spends moves improving a piece, it is often a sign there is nothing urgent: you have time for your own plan too.',
+          yours: 'Use it as your answer to "I don\'t know what to do". It also saves time on the clock: you don\'t search through every move, you ask one question.',
+          heads: ['When they do it', 'When you do it'],
+          drills: [],
+          ideas: ['counting'],
+        },
+      ],
+    },
+  ],
+};
+
+export const MODULES: Module[] = [weaknesses, placement, worstPiece];
 
 export const topicsOf = (m: Module) => m.groups.flatMap((g) => g.topics);
 export const moduleById = (id: string) => MODULES.find((m) => m.id === id);

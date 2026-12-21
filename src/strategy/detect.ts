@@ -24,7 +24,10 @@ export type DrillId =
   | 'rook-open'
   | 'rook-seventh'
   | 'king-active'
-  | 'king-passive';
+  | 'king-passive'
+  // improve your worst piece (found by activity.ts: they need the engine lines of a position)
+  | 'worst'
+  | 'improve';
 
 export interface Finding {
   drill: DrillId;
@@ -34,6 +37,8 @@ export interface Finding {
   squares: Square[];
   /** One plain sentence, written about "the knight on c3" (no "your" or "their"). */
   text: string;
+  /** Arrows to draw with it: a route or a move. */
+  arrows?: { orig: Square; dest: Square }[];
 }
 
 const FILES = 'abcdefgh';
@@ -586,6 +591,8 @@ const DETECTORS: Record<DrillId, (pos: Pos) => Finding[]> = {
   'rook-seventh': rookSeventh,
   'king-active': kingActive,
   'king-passive': kingPassive,
+  worst: () => [],
+  improve: () => [],
 };
 
 /** Everything one drill finds in a position. */
