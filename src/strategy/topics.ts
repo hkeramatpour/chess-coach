@@ -499,7 +499,71 @@ const trades: Module = {
   ],
 };
 
-export const MODULES: Module[] = [weaknesses, placement, worstPiece, pawns, trades];
+const opponent: Module = {
+  id: 'opponent',
+  name: 'What does my opponent want?',
+  tagline: 'Before your move, ask what they would do if it were their turn. Find their idea, then stop it with one quiet move: the habit that saves the most games.',
+  intro:
+    'Most games at every level are lost the same way: the opponent had an idea, and we didn\'t look. Strong players ask one question before each move: "What does my opponent want? If it were their move, what would they play?" Then they stop it, often with one quiet move, before it happens. That is prophylaxis.\n\nThis module trains that question on positions where nothing is attacked yet, but the opponent has a real idea: a checkmate, or a move that wins material. Practice has two steps: first play their move (what would they do?), then play yours to stop it. The engine checks that your move really works.',
+  questions: ['What does their last move want? If it were their move, what would they play?', 'Which one quiet move stops it, without giving them something else?'],
+  groups: [
+    {
+      title: 'The habit',
+      topics: [
+        {
+          id: 'their-idea',
+          title: 'If it were their move…',
+          short: 'Imagine they could move again right now. What would they play? A check, a capture, an attack on something loose, a mate?',
+          what: 'Every move has a purpose. After your opponent moves, ask what it wants: what does that piece attack now? What line did it open? What does it prepare for the next move?\n\nThe easiest way to see it is to imagine it is their move again. Which checks, captures and threats would they have? A piece that just moved often aims at something: your loose piece, a weak pawn, the squares around your king.',
+          spot: 'Look at their last move first: what does the moved piece attack, and what did it uncover behind it? Then look at your loose pieces and your king: which of them could they hit with one move? Checks first, then captures, then threats.',
+          theirs: 'Name their idea in one sentence: "they want to play Nd5 and take my bishop", "they want Qh5 and mate on h7". Once you can say it, stopping it is usually easy.',
+          yours: 'Your own idea counts too, but only after you have checked theirs. A beautiful attack is no use if you are mated first.',
+          heads: ['Their idea', 'Your idea'],
+          drills: [{ id: 'opp-threat', kind: 'bad', ask: 'Play their move: what would they do?', label: 'Their idea' }],
+          ideas: ['prophylaxis'],
+        },
+        {
+          id: 'stop-it',
+          title: 'Stop it with one quiet move',
+          short: 'Move the target, guard it, cover the square they need, block the line, or take the attacker. Then check that your move doesn\'t allow something new.',
+          what: 'Once you know their idea, there are only a few ways to stop it:\n\n• Move the target away (to a safe square).\n• Guard it, so taking it costs them.\n• Cover the square they need, or put a piece or pawn on it.\n• Block the line their piece uses.\n• Take the attacking piece, or trade it off.\n\nThe best of these is often the quiet one that also improves your position: a piece that guards and develops, a pawn that takes away a square for good. Sometimes a stronger threat of your own works too, but only if it really is stronger (a check, a mate threat).',
+          spot: 'For each way above, ask whether you have a move that does it. Then check: does my move leave something else loose, or open a line to my king?',
+          theirs: 'When they stop your idea with a quiet move, don\'t force it: look for your next idea, often on the other side of the board.',
+          yours: 'Stop their idea first, then go on with your plan. Prophylaxis is not passive: a move that stops their idea and improves a piece is the best move in many positions.',
+          heads: ['When they stop yours', 'When you stop theirs'],
+          drills: [{ id: 'opp-stop', kind: 'good', ask: 'Play a move that stops their idea', label: 'Stop it' }],
+          ideas: ['prophylaxis', 'counting'],
+        },
+        {
+          id: 'their-plan',
+          title: 'Their plan, not only their threat',
+          short: 'Beyond the next move: which piece do they want to improve, which break do they want, which square do they want? Take it away first.',
+          what: 'Threats are the short version of what your opponent wants. The long version is their plan: the knight heading for an outpost, the rook going to the open file, the pawn break that opens their attack.\n\nThe great defenders (Petrosian, Karpov) were famous for stopping plans before they started: a pawn move that takes away the outpost, a rook that contests the file first, a quiet king move that steps out of a future pin. You can use the other modules for this: find their worst piece and keep it bad, find their break and stop it, find their best square and take it.',
+          spot: 'Ask what they would do with three free moves: which piece would they bring where? Which pawn would they push? Your answer is their plan.',
+          theirs: 'Put a pawn or piece on the square their plan needs, or trade the piece their plan depends on.',
+          yours: 'Your own plan works better when theirs is stopped: first take away their best idea, then carry out yours.',
+          heads: ['Against their plan', 'Your plan'],
+          drills: [],
+          ideas: ['prophylaxis', 'pawn-break'],
+        },
+        {
+          id: 'blunder-check',
+          title: 'Your own move: what does it allow?',
+          short: 'Before you play the move you chose, look at the board as if you were them: what does your move allow?',
+          what: 'The same question works for your own moves. Before you play the move you chose, imagine it is on the board and ask: what can they do now? Did I leave a piece loose? Did I open a line to my king? Did I move away a piece that was guarding something?\n\nThis "blunder check" takes a few seconds, and it is the one habit that saves the most points at every level. Fast move practises exactly this with a clock.',
+          spot: 'After choosing your move: checks they would have, captures they would have, and whether the piece you move was guarding something.',
+          theirs: 'Their unchecked moves are your chances: when they move a defender away, look at what it was guarding.',
+          yours: 'Make it a ritual: choose, check, then play. In time trouble, at least check what their next checks and captures would be.',
+          heads: ['Their moves', 'Your moves'],
+          drills: [],
+          ideas: ['counting'],
+        },
+      ],
+    },
+  ],
+};
+
+export const MODULES: Module[] = [weaknesses, placement, worstPiece, pawns, trades, opponent];
 
 export const topicsOf = (m: Module) => m.groups.flatMap((g) => g.topics);
 export const moduleById = (id: string) => MODULES.find((m) => m.id === id);
