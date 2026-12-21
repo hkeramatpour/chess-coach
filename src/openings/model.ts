@@ -8,8 +8,11 @@ import { caroKann } from './caro-kann.ts';
 import { blackSetup } from './black-setup.ts';
 import { slav } from './slav.ts';
 import { alapin } from './alapin.ts';
+import { london } from './london.ts';
+import { ruyLopez } from './ruy-lopez.ts';
+import { english } from './english.ts';
 
-export const OPENINGS: Opening[] = [italian, alapin, queensGambit, caroKann, slav, blackSetup];
+export const OPENINGS: Opening[] = [italian, ruyLopez, alapin, queensGambit, london, english, caroKann, slav, blackSetup];
 
 export interface Step {
   note: MoveNote;

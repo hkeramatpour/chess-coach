@@ -25,6 +25,24 @@ export const alapin: Opening = {
     weakWhen:
       'You trade pieces without need, or leave b2 and loose pieces where Black\'s early queen can collect them.',
   },
+  profile: {
+    moves: '1.e4 c5 2.c3',
+    style: 'Central and active: a big centre, often your isolated d-pawn',
+    theory: 'some',
+    strengths: [
+      'It avoids the huge theory of the Open Sicilian: after 2.c3 the game is on your terms.',
+      'You get two pawns in the centre, or one active isolated d-pawn, and easy development.',
+      'The isolated d-pawn gives you open lines and a ready-made attack: the Qd3 and Bc2 battery at h7, a knight on e5.',
+      'Clear plans that repeat: d4, Nf3, Bd3, castle, Nc3, then attack.',
+    ],
+    weaknesses: [
+      'Against 2...d5 and 2...Nf6 Black is fine with correct play: the position is equal, not better for you.',
+      'In the endgame the isolated pawn is a weakness, so every trade helps Black.',
+      'c3 takes the best square from your knight, and Black\'s early queen (...Qxd5, ...Qa5, ...Qb6) hits b2 and loose pieces.',
+      'It is less ambitious than the Open Sicilian: no sharp race against Black\'s king.',
+    ],
+    suits: '1.e4 players who want a sound, clear answer to the Sicilian without pages of theory.',
+  },
   // lines[0] is the main line.
   lines: [...mainLines, ...otherLines, ...avoidLines],
   mistakes,

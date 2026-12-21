@@ -268,6 +268,16 @@ In the Queen's Gambit Exchange, after cxd5 exd5 White has the half-open c-file (
 
 A good habit: after a pawn trade, look which files opened or half-opened for each side. That tells you where the rooks go.`,
   },
+  {
+    id: 'counting',
+    title: 'Counting attackers and defenders',
+    short: 'Before you take, push or jump to a square, count: how many of your pieces attack it, and how many of theirs defend it?',
+    body: `A square, a pawn or a piece is safe to win only if you attack it more times than it is defended. Count both sides: every piece and pawn that can take on that square. If you attack it twice and it is defended twice, taking just trades pieces, and you may lose the piece you took with.
+
+Count in order of value. If the first capture is made by a pawn or a minor piece and the defender is a bigger piece, the count isn't the whole story: a knight taken by a pawn is lost even if you "win" the exchange count later.
+
+The same count tells you when your own piece is loose. A piece defended zero times is one move away from being lost (a fork, a discovered attack, a check that comes first). Two quick questions before every move: what does their last move attack, and is everything of mine still defended after my move?`,
+  },
 ];
 
 export const IDEA_BY_ID: Record<string, Idea> = Object.fromEntries(IDEAS.map((i) => [i.id, i]));

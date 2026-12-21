@@ -2394,3 +2394,102 @@ button.gmove.cur sup {
   color: var(--muted);
   vertical-align: middle;
 }
+
+/* ---------- strengths and weaknesses, and the comparison on the Openings list */
+.ov-profile h2 {
+  margin-bottom: 0.3rem;
+}
+.ov-profile h3 {
+  margin: 0.6rem 0 0.2rem;
+  font-size: 0.95rem;
+}
+.pf-style {
+  margin: 0;
+}
+.theory {
+  white-space: nowrap;
+  color: var(--muted);
+}
+.theory .dots {
+  color: var(--accent);
+  letter-spacing: 1px;
+}
+.pf-cols {
+  display: grid;
+  gap: 0 1rem;
+}
+.pf-col ul {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+.pf-col li {
+  margin: 0.25rem 0;
+}
+.pf-plus h3 {
+  color: var(--good);
+}
+.pf-plus li::marker {
+  content: '+  ';
+  color: var(--good);
+  font-weight: 700;
+}
+.pf-minus h3 {
+  color: var(--miss);
+}
+.pf-minus li::marker {
+  content: '−  ';
+  color: var(--miss);
+  font-weight: 700;
+}
+.pf-suits {
+  margin: 0.6rem 0 0;
+}
+@container (min-width: 760px) {
+  .ov-profile {
+    grid-column: 1 / -1;
+  }
+  .pf-cols {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.compare {
+  margin: 0.4rem 0 0.8rem;
+}
+.compare summary {
+  cursor: pointer;
+}
+.cmp-list {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+}
+.cmp-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: inherit;
+  text-decoration: none;
+  background: var(--bg);
+}
+.cmp-item:hover {
+  border-color: var(--accent);
+}
+.cmp-moves {
+  font-weight: 400;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.cmp-plus::before {
+  content: '+ ';
+  color: var(--good);
+  font-weight: 700;
+}
+.cmp-minus::before {
+  content: '− ';
+  color: var(--miss);
+  font-weight: 700;
+}

@@ -27,6 +27,24 @@ export const caroKann: Opening = {
     weakWhen:
       'You play on autopilot: the main tricks against the Caro-Kann are h4–h5 or g4 trapping the bishop, and Qb3 winning b7. Count your bishop\'s squares and look at b7 every time.',
   },
+  profile: {
+    moves: '1.e4 c6',
+    style: 'Solid and sound: a safe pawn wall, then counterattack',
+    theory: 'some',
+    strengths: [
+      'Very solid: ...c6 and ...d5 give you a firm centre with no weak squares, and your king is rarely attacked early.',
+      'Your light bishop gets out to f5 before ...e6, so you avoid the French\'s problem piece.',
+      'Good endgames: your pawn structure is usually healthier than White\'s.',
+      'Each of White\'s choices has a clear plan for you: ...c5 against the Advance, a reversed Carlsbad in the Exchange.',
+    ],
+    weaknesses: [
+      'A bit passive: White gets more space, and you often wait for White to overreach.',
+      'The Advance with g4 or h4 and the Fantasy (3.f3) are sharp and need concrete moves.',
+      'Winning takes patience: many games become equal and slow.',
+      'After ...Bf5 your b7-pawn is often loose (Qb3 ideas).',
+    ],
+    suits: 'Players who want a safe, sound answer to 1.e4 and are happy to win slowly in the middlegame or the endgame.',
+  },
   // lines[0] (the first of classicalLines) is the main line: the Classical Variation.
   lines: [...classicalLines, ...advanceLines, ...exchangeLines, ...otherLines],
   mistakes,

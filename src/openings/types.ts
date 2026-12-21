@@ -148,6 +148,24 @@ export interface Opening {
     strongWhen: string;
     weakWhen: string;
   };
+  /**
+   * What the opening is good and bad at, to compare it with your other openings and choose.
+   * Plain words, from your side of the board, each point one or two sentences.
+   */
+  profile: {
+    /** The moves that define it, e.g. "1.e4 e5 2.Nf3 Nc6 3.Bc4". */
+    moves: string;
+    /** A few words for the comparison, e.g. "Solid system: the same setup against everything". */
+    style: string;
+    /** How much theory (concrete moves) you must know before you can play it safely. */
+    theory: 'little' | 'some' | 'a lot';
+    /** 3–5 points. */
+    strengths: string[];
+    /** 3–5 points: the honest downsides, and what the opponent can do against it. */
+    weaknesses: string[];
+    /** One sentence: the kind of player it suits. */
+    suits: string;
+  };
   /** lines[0] is the main line. */
   lines: Line[];
   /** The opponent's common mistakes in this opening, and how to exploit them. */
