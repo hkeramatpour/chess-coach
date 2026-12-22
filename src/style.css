@@ -610,7 +610,39 @@ input {
     padding: 0.3rem 0.1rem;
     min-height: 44px;
     border-radius: 11px;
-    font-size: 0.7rem;
+    font-size: 0.66rem;
+  }
+  .top nav button span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .top nav button .nl-long {
+    display: none;
+  }
+  /* Home is a tab too: the logo makes room for the seven tabs */
+  .top .brand {
+    display: none;
+  }
+  .top nav {
+    padding: 3px;
+  }
+  .top nav button {
+    /* each tab as wide as its label: equal widths cut off the long ones */
+    flex: 1 1 auto;
+    padding-left: 2px;
+    padding-right: 2px;
+    font-size: 0.62rem;
+    letter-spacing: -0.01em;
+  }
+}
+.top nav button .nl-short {
+  display: none;
+}
+@media (max-width: 600px) {
+  .top nav button .nl-short {
+    display: inline;
   }
 }
 
@@ -2776,4 +2808,251 @@ body.xp-open {
     border-radius: 0;
     min-height: 100%;
   }
+}
+
+/* ---------- Play the engine */
+.today-card.play .tc-icon {
+  background: #e7eef8;
+}
+.play-page {
+  container-type: inline-size;
+  display: grid;
+  gap: 0.8rem;
+}
+.play-page h2 {
+  font-size: 1rem;
+  margin: 0.9rem 0 0.45rem;
+}
+.play-page .pl-setup h2:first-child {
+  margin-top: 0;
+}
+.pl-levels {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
+  gap: 0.4rem;
+}
+button.pl-level {
+  display: grid;
+  gap: 0;
+  padding: 0.4rem 0.3rem;
+  border-radius: 12px;
+  line-height: 1.2;
+}
+button.pl-level b {
+  font-size: 1.05rem;
+}
+button.pl-level span {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+button.pl-level.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+button.pl-level.on span {
+  color: #dcebe2;
+}
+.pl-level-note {
+  min-height: 2.6em;
+  margin: 0.5rem 0 0.1rem;
+}
+.pl-legend {
+  margin: 0;
+  font-size: 0.75rem;
+}
+.pl-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 3px;
+  background: #f4f1ea;
+}
+.pl-seg button {
+  border: none;
+  background: none;
+  min-height: 38px;
+  padding: 0.35rem 1rem;
+}
+.pl-seg button.on {
+  background: var(--card);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+  font-weight: 600;
+}
+.pl-setup #pl-start {
+  margin-top: 0.8rem;
+}
+.pl-continue,
+.pl-suggest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+.pl-continue p,
+.pl-suggest p {
+  margin: 0;
+}
+.pl-suggest {
+  background: var(--good-bg);
+}
+.pl-history ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.45rem;
+}
+.pl-history li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.5rem;
+}
+.pl-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+.pl-main {
+  display: grid;
+  gap: 0.6rem;
+}
+.pl-boardcol {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 0;
+}
+.pl-boardcol .board-wrap {
+  grid-area: auto;
+  max-width: min(100%, calc(100svh - 250px));
+}
+.pl-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  max-width: min(100%, calc(100svh - 250px));
+  min-width: 260px;
+  margin: 0 auto;
+  font-weight: 600;
+}
+.pl-who {
+  flex: 1;
+  min-width: 0;
+}
+.pl-think {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 0.85rem;
+  animation: pl-pulse 1.2s ease-in-out infinite;
+}
+@keyframes pl-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+.pl-clock {
+  font-variant-numeric: tabular-nums;
+  font-size: 1.15rem;
+  padding: 0.15rem 0.6rem;
+  border-radius: 8px;
+  background: #e6e2d8;
+  color: var(--muted);
+}
+.pl-clock.run {
+  background: var(--ink);
+  color: #fff;
+}
+.pl-clock.run.low {
+  background: var(--miss);
+}
+.pl-side {
+  display: grid;
+  gap: 0.6rem;
+  align-content: start;
+  min-width: 0;
+}
+.pl-status {
+  font-weight: 600;
+  margin: 0 0 0.5rem;
+}
+.pl-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.pl-actions[hidden] {
+  display: none;
+}
+.pl-actions button,
+.pl-actions a.button {
+  min-height: 40px;
+  padding: 0.4rem 0.9rem;
+  font-size: 0.92rem;
+}
+#pl-end:not(:empty) {
+  margin-top: 0.3rem;
+}
+.pl-cheer {
+  font-size: 1.1rem;
+  margin: 0 0 0.3rem;
+}
+.pl-moves-card {
+  padding-top: 0.6rem;
+  padding-bottom: 0.4rem;
+}
+.pl-moves-card .gmoves {
+  max-height: 160px;
+}
+.gmove-text {
+  font-weight: 600;
+  font-size: 0.92rem;
+  padding: 0.05rem 0.25rem;
+  border-radius: 6px;
+}
+.gmove-text.cur {
+  background: var(--accent);
+  color: #fff;
+}
+@container (min-width: 760px) {
+  .pl-main {
+    grid-template-columns: minmax(0, 1fr) 340px;
+    align-items: start;
+    column-gap: 1.25rem;
+  }
+  .pl-moves-card .gmoves {
+    max-height: 320px;
+  }
+}
+.play-page .card {
+  margin-bottom: 0;
+}
+.pl-eval-card {
+  display: grid;
+  gap: 0.4rem;
+}
+label.pl-eval-toggle {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-weight: 600;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+label.pl-eval-toggle input {
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.pl-eval-card p {
+  margin: 0;
 }

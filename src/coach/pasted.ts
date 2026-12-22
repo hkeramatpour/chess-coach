@@ -25,6 +25,8 @@ export interface PastedGame {
   timeControl: string;
   opening: string;
   url: string;
+  /** A game played here against the engine at this level. */
+  bot?: number;
   /** Engine lines (best two) for the position before each move, and the final position: null when the game was over. */
   analysis: (CompactLine[] | null)[];
   /** The review, written once the analysis is complete (it takes a few seconds, so it is kept). */
@@ -156,10 +158,10 @@ function resultFor(p: ParsedGame, me: 'white' | 'black', mated: boolean): { resu
 }
 
 /** Keep the game (it is analysed next). Returns its id. */
-export function addPasted(p: ParsedGame, me: 'white' | 'black'): string {
+export function addPasted(p: ParsedGame, me: 'white' | 'black', extra: { bot?: number; salt?: string } = {}): string {
   const c = new Chess();
   c.loadPgn(p.pgn);
-  const id = 'pg' + hash(p.sans.join(' ') + p.white.name + p.black.name + p.date);
+  const id = 'pg' + hash(p.sans.join(' ') + p.white.name + p.black.name + p.date + (extra.salt ?? ''));
   const old = pastedGames()[id];
   const { result, how } = resultFor(p, me, c.isCheckmate());
   savePasted({
@@ -175,6 +177,7 @@ export function addPasted(p: ParsedGame, me: 'white' | 'black'): string {
     timeControl: p.timeControl,
     opening: p.opening,
     url: p.url,
+    bot: extra.bot,
     analysis: old?.analysis ?? [],
     review: old?.me === me ? old.review : undefined,
   });
