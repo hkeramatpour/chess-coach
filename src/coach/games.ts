@@ -178,7 +178,7 @@ function pastedCardHtml(g: PastedGame): string {
   const mine = (m: GameMove) => (m.ply % 2 === 1) === (g.me === 'white');
   const errs = r ? r.moves.filter((m) => mine(m) && (m.mark === 'blunder' || m.mark === 'mistake' || m.mark === 'missed')).length : 0;
   return `<a class="card game-card pasted" href="#/games/${g.id}">
-      <div class="gc-head"><span class="tag res-${g.result}">${RESULT[g.result]}${g.result === 'none' ? '' : ` ${esc(g.how)}`}</span><span class="small muted">${dateText(g.date)}${g.timeControl ? ` · ${esc(g.timeControl)}` : ''} · pasted</span></div>
+      <div class="gc-head"><span class="tag res-${g.result}">${RESULT[g.result]}${g.result === 'none' ? '' : ` ${esc(g.how)}`}</span><span class="small muted">${dateText(g.date)}${g.timeControl ? ` · ${esc(g.timeControl)}` : ''} · ${g.bot ? 'played here' : 'pasted'}</span></div>
       <div class="gc-vs">You (${g.me === 'white' ? 'White' : 'Black'}) vs <b>${esc(opp.name)}</b> ${opp.rating ? `<span class="muted">${opp.rating}</span>` : ''}</div>
       ${r ? `<div class="small muted">${g.opening ? `${esc(g.opening)} · ` : ''}${Math.ceil(r.moves.length / 2)} moves${errs ? ` · ${errs} big mistake${errs === 1 ? '' : 's'} by you` : ''}</div><p class="gc-headline">${esc(r.headline)}</p>` : `<div id="pgp-${g.id}" class="pg-progress">${progressHtml(g)}</div>`}
     </a>`;

@@ -95,6 +95,26 @@ export class Board {
     this.api.redrawAll();
   }
 
+  /** The next position of a game: the last move slides into place (no rebuild), then the side to move may play. */
+  next(fen: string, lastMove: [Square, Square] | undefined, opts: { interactive: boolean; onMove?: (m: Move) => void }) {
+    this.chess = new Chess(fen);
+    this.shownFen = fen;
+    this.canExperiment(!opts.interactive);
+    this.onMove = opts.onMove ?? null;
+    const color = this.chess.turn() === 'w' ? 'white' : 'black';
+    this.api.set({
+      fen,
+      turnColor: color,
+      check: this.chess.inCheck(),
+      lastMove: lastMove as Key[] | undefined,
+      movable: {
+        color: opts.interactive ? color : undefined,
+        dests: opts.interactive ? this.dests() : new Map(),
+        events: { after: (orig, dest) => this.handleMove(orig as Square, dest as Square) },
+      },
+    });
+  }
+
   /** Display a position without changing orientation (used while playing through a line). */
   showStatic(fen: string, lastMove?: [Square, Square]) {
     const c = new Chess(fen);

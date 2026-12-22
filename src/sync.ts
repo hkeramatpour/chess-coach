@@ -1,7 +1,7 @@
 // Keeps a copy of your progress on the server. The browser's storage belongs to one
 // address, and the tunnel address can change; with this, a new address (or another
 // device) picks up where you left off. Last write wins.
-const KEYS = ['cc.attempts', 'cc.reviews', 'cc.sessions', 'cc.settings', 'cc.seen', 'cc.mygames', 'cc.milestones', 'cc.openings', 'cc.notes', 'cc.strategy', 'cc.pasted'];
+const KEYS = ['cc.attempts', 'cc.reviews', 'cc.sessions', 'cc.settings', 'cc.seen', 'cc.mygames', 'cc.milestones', 'cc.openings', 'cc.notes', 'cc.strategy', 'cc.pasted', 'cc.play'];
 const SYNCED_AT = 'cc.syncedAt';
 const URL_STATE = import.meta.env.BASE_URL + 'api/state';
 
@@ -67,6 +67,12 @@ function merge(key: string, remote: string | null, local: string | null): string
       return JSON.stringify([...byKey.values()].sort((a, b) => (a.ts ?? 0) - (b.ts ?? 0)));
     }
     if (key === 'cc.settings' || key === 'cc.mygames') return local;
+    if (key === 'cc.play' && r && l) {
+      // games against the engine: every finished game from both copies
+      const hist = new Map<string, { date: number }>();
+      for (const e of [...(r.history ?? []), ...(l.history ?? [])]) hist.set(e.id, e);
+      return JSON.stringify({ ...r, ...l, history: [...hist.values()].sort((a, b) => b.date - a.date) });
+    }
     if (r && l && typeof r === 'object' && typeof l === 'object') return JSON.stringify({ ...r, ...l });
   } catch {
     // unreadable: fall through

@@ -25,6 +25,7 @@ import { leaveOpenings, openingSummary, routeOpenings } from './openings/pages.t
 import { OPENINGS } from './openings/model.ts';
 import { allProgress } from './openings/store.ts';
 import { leaveStrategy, routeStrategy, strategyHomeCard } from './strategy/pages.ts';
+import { leavePlay, playHomeCard, routePlay } from './play/page.ts';
 
 
 const ENGINE_URL = import.meta.env.BASE_URL + 'stockfish/stockfish-19-lite-single.js';
@@ -39,7 +40,7 @@ const analyzer = new GameAnalyzer(background);
 analyzer.onProgress = () => updateAnalysisBadge();
 let currentView: View | null = null;
 
-type View = 'today' | 'fast' | 'session' | 'openings' | 'strategy' | 'games' | 'progress' | 'settings';
+type View = 'today' | 'fast' | 'session' | 'openings' | 'strategy' | 'play' | 'games' | 'progress' | 'settings';
 
 // Any unexpected error goes to the log (so we can see it in the chat) and on screen.
 function reportError(message: string, stack?: string) {
@@ -72,12 +73,17 @@ const NAV_ICONS: Record<string, string> = {
   fast: '<path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12z"/>',
   openings: '<path d="M3 5.5C6 4 9 4 12 6.5 15 4 18 4 21 5.5v13c-3-1.5-6-1.5-9 1-3-2.5-6-2.5-9-1z"/><path d="M12 6.5v13"/>',
   strategy: '<path d="M12 3 3 8l9 5 9-5z"/><path d="m3 13 9 5 9-5"/>',
+  play: '<path d="M9.5 20h5M8 20.5h8"/><path d="M10 17.5c.3-2.4-.6-4.3-2.2-6 1.4-.8 2.3-2.4 2.3-4.2a2.5 2.5 0 0 1 3.8 0c0 1.8.9 3.4 2.3 4.2-1.6 1.7-2.5 3.6-2.2 6z"/>',
   games: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 4v16"/><path d="M4 4h8v8H4zM12 12h8v8h-8z" fill="currentColor" stroke="none" opacity=".35"/>',
   progress: '<path d="M3 20h18"/><path d="m4.5 15.5 4.5-4.5 3.5 3 7-7.5"/><path d="M15 6.5h4.5V11"/>',
   settings: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/>',
 };
+// On a phone the seven tabs share one row: two of them use a shorter label there.
+const SHORT: Record<string, string> = { fast: 'Fast', games: 'Games' };
 const navButton = (view: string, label: string, on: boolean) =>
-  `<button data-nav="${view}" class="${on ? 'on' : ''}" ${on ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${NAV_ICONS[view]}</svg><span>${label}</span></button>`;
+  `<button data-nav="${view}" class="${on ? 'on' : ''}" ${on ? 'aria-current="page"' : ''} title="${label}"><svg viewBox="0 0 24 24" aria-hidden="true">${NAV_ICONS[view]}</svg>${
+    SHORT[view] ? `<span class="nl-long">${label}</span><span class="nl-short">${SHORT[view]}</span>` : `<span>${label}</span>`
+  }</button>`;
 
 function shell(view: View, body: string) {
   app.innerHTML = `
@@ -89,6 +95,7 @@ function shell(view: View, body: string) {
           ${navButton('fast', 'Fast move', view === 'fast' || view === 'session')}
           ${navButton('openings', 'Openings', view === 'openings')}
           ${navButton('strategy', 'Strategy', view === 'strategy')}
+          ${navButton('play', 'Play', view === 'play')}
           ${navButton('games', 'My games', view === 'games')}
           ${navButton('progress', 'Progress', view === 'progress')}
         </nav>
@@ -100,9 +107,9 @@ function shell(view: View, body: string) {
 }
 
 // ---------------------------------------------------------------- addresses
-//   #/  Home · #/fast  Fast move · #/openings, #/o/...  Openings · #/strategy, #/s/...  Strategy · #/games[/<id>]  My games · #/progress · #/settings
+//   #/  Home · #/fast  Fast move · #/openings, #/o/...  Openings · #/strategy, #/s/...  Strategy · #/play[/game]  Play · #/games[/<id>]  My games · #/progress · #/settings
 
-const ROUTE: Record<string, string> = { today: '', fast: 'fast', openings: 'openings', strategy: 'strategy', games: 'games', progress: 'progress', settings: 'settings' };
+const ROUTE: Record<string, string> = { today: '', fast: 'fast', openings: 'openings', strategy: 'strategy', play: 'play', games: 'games', progress: 'progress', settings: 'settings' };
 
 /** Go to a top-level page (through the address, so the back button works). */
 function go(view: View) {
@@ -131,16 +138,19 @@ function route() {
   const parts = path.split('/').filter(Boolean);
   const top = parts[0] ?? '';
   const view: View =
-    top === 'fast' ? 'fast' : top === 'openings' || top === 'o' ? 'openings' : top === 'strategy' || top === 's' ? 'strategy' : top === 'games' ? 'games' : top === 'progress' ? 'progress' : top === 'settings' ? 'settings' : 'today';
+    top === 'fast' ? 'fast' : top === 'openings' || top === 'o' ? 'openings' : top === 'strategy' || top === 's' ? 'strategy' : top === 'play' ? 'play' : top === 'games' ? 'games' : top === 'progress' ? 'progress' : top === 'settings' ? 'settings' : 'today';
   if (view !== 'openings') leaveOpenings();
   if (view !== 'games') leaveGames();
   if (view !== 'strategy') leaveStrategy();
+  if (view !== 'play') leavePlay();
   currentView = view;
   if (view === 'today') renderToday();
   else if (view === 'fast') renderHome();
   else if (view === 'openings')
     routeOpenings({ shell: (body) => shell('openings', body), engine: judge, engineReady: judgeReady }, parts, new URLSearchParams(query));
   else if (view === 'strategy') routeStrategy({ shell: (body) => shell('strategy', body), engine: judge, engineReady: judgeReady }, parts);
+  else if (view === 'play')
+    routePlay({ shell: (body) => shell('play', body), makeEngine: () => new Engine(workerTransport(ENGINE_URL)), pauseOthers: (p) => analyzer.pause(p), evalEngine: judge, evalReady: judgeReady }, parts);
   else if (view === 'games') routeGames({ shell: (body) => shell('games', body), engine: judge, engineReady: judgeReady }, parts, new URLSearchParams(query));
   else if (view === 'progress') renderProgress();
   else if (view === 'settings') renderSettings();
@@ -194,6 +204,7 @@ function renderToday() {
           : ''
       }
       ${strategyHomeCard()}
+      ${playHomeCard()}
       ${
         keysOpen && sum
           ? `<section class="card today-card train">
